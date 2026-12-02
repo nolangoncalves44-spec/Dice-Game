@@ -138,7 +138,7 @@ main { flex:1; position:relative; min-height:0; }
         <div class="card">
           <div class="prows"><b style="font-size:14px">Joueurs</b><div class="muted" style="font-size:12px">Choisis Joueur ou IA pour chacun (6 maximum).</div>
             <div id="plist"></div><button id="addP" class="seg">+&nbsp;&nbsp;Ajouter un joueur</button></div>
-          <div class="row"><div class="t"><b>Difficulté de l'IA</b><div class="muted">Facile : fait des erreurs. Difficile : calcule ses chances.</div></div><div id="sIA"></div></div>
+          <div class="row"><div class="t"><b>Difficulté de l'IA</b><div class="muted">Facile : joue simple. Moyen : calcule son dernier lancer. Difficile : calcule toutes les suites.</div></div><div id="sIA"></div></div>
           <div class="row"><div class="t"><b>Nombre de dés</b></div><div id="sDice"></div></div>
           <div class="row"><div class="t"><b>Score à atteindre</b><div class="muted">Il faut tomber pile dessus.</div></div><input id="iTarget" type="number" min="1"></div>
           <div class="row"><div class="t"><b>Lancers max par tour</b><div class="muted">0 = illimité.</div></div><input id="iRolls" type="number" min="0"></div>
@@ -168,6 +168,12 @@ main { flex:1; position:relative; min-height:0; }
       <div class="card">
         <div class="row"><div class="t"><b>Matière</b><div class="muted">Change l'aspect et la façon de rouler (poids, rebonds).</div></div><div id="sSkin"></div></div>
       </div>
+      <div class="sectionTitle">SON</div>
+      <div class="card">
+        <div class="row"><div class="t"><b>Volume</b><div class="muted">Chocs, roulement et dés secoués, générés à partir de la vraie physique.</div></div>
+          <input id="iVol" type="range" min="0" max="100" style="width:140px;padding:0;accent-color:var(--pet)"><b id="vVol" style="width:44px;text-align:right"></b></div>
+        <div class="row"><div class="t"><b>Son</b></div><div id="sMute"></div></div>
+      </div>
       <div class="sectionTitle">COMMANDES</div>
       <div class="card"><div class="row"><div class="t muted">Maintenir LANCER (ou Espace) pour régler la force, relâcher pour lancer.
         Toucher un dé pour le garder ou le remettre en jeu. MARQUER (ou Entrée) pour encaisser.</div></div></div>
@@ -180,7 +186,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.1.0";
+const APP_VERSION = "1.2.0";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -277,7 +283,7 @@ function outcomes(n) {
 }
 
 function aiLastRoll(K, nR, B, need, ndice) {
-  if (nR === 0) { B += bvt(K); K = []; nR = ndice; }
+  if (nR === 0) { const g = B + bvt(K); return g > need ? 0 : aiUtility(g, need); }   // tout ramassé : on marque
   let tot = 0;
   for (const [V, p] of outcomes(nR)) {
     const v = B + bvt(tsort(K, V));
@@ -288,7 +294,7 @@ function aiLastRoll(K, nR, B, need, ndice) {
 
 function aiRollout(K, nR, B, rollsLeft, need, ndice) {
   for (;;) {
-    if (nR === 0) { B += bvt(K); K = []; nR = ndice; }
+    if (nR === 0) { const g = B + bvt(K); return g > need ? 0 : g; }
     const V = []; for (let i = 0; i < nR; i++) V.push(r6()); V.sort((a, b) => a - b);
     rollsLeft--;
     const X = greedyKeep(K, V), K2 = tsort(K, X);
@@ -298,42 +304,89 @@ function aiRollout(K, nR, B, rollsLeft, need, ndice) {
   }
 }
 
-function* aiThink(level, K, V, B, rollsLeft, need, ndice) {
+// toutes les façons différentes de garder des dés parmi V (V trié)
+function subMultisets(V) {
+  let out = new Map([["", []]]);
+  for (const v of V) {
+    for (const s of [...out.values()]) {
+      if (s.filter(x => x === v).length < V.filter(x => x === v).length) {
+        const t = s.concat([v]).sort((a, b) => a - b);
+        out.set(t.join(""), t);
+      }
+    }
+  }
+  return [...out.values()].sort((a, b) => a.length - b.length);
+}
+
+// valeur espérée exacte avant de lancer nR dés avec r lancers restants (celui-ci compris)
+const _W = new Map();
+function* aiValue(K, nR, B, r, need, win, ndice) {
+  if (nR === 0) { const g = B + bvt(K); return g > need ? 0 : g + (g === need ? win : 0); }
+  const key = K.join("") + "|" + nR + "|" + B + "|" + r + "|" + need + "|" + win;
+  if (_W.has(key)) return _W.get(key);
+  yield;
+  let tot = 0;
+  for (const [V, p] of outcomes(nR)) {
+    const g = B + bvt(tsort(K, V));
+    let best = g > need ? 0 : g + (g === need ? win : 0);
+    if (r > 1) {
+      for (const X of subMultisets(V)) {
+        const v2 = yield* aiValue(tsort(K, X), nR - X.length, B, r - 1, need, win, ndice);
+        if (v2 > best) best = v2;
+      }
+      yield;
+    }
+    tot += p * best;
+  }
+  _W.set(key, tot);
+  return tot;
+}
+
+// Facile : garde tout ce qui rapporte. Moyen : calcule son dernier lancer. Difficile : calcule toutes les suites.
+function* aiThink(level, K, V, B, rollsLeft, need, ndice, oppNeed = null) {
   K = tsort(K); V = tsort(V);
   const opts = keepOptions(K, V);
   const over = B + bvt(tsort(K, V)) > need;
   if (level === "Facile") {
-    const scoring = opts.filter(o => o.length);
-    const X = scoring.length ? scoring[Math.floor(Math.random() * Math.min(2, scoring.length))] : [];
-    if (rollsLeft <= 0) return [X, "bank"];
-    const careful = Math.random() < 0.5;
-    const gain = B + bvt(tsort(K, X));
-    if ((!over || !careful) && gain >= 300 && Math.random() < 0.35) return [X, "bank"];
-    return [X, "roll"];
-  }
-  if (level === "Moyen") {
     const X = opts[opts.length - 1];
     const gain = B + bvt(tsort(K, X));
     if (rollsLeft <= 0 || (!over && gain === need)) return [X, "bank"];
     return [X, "roll"];
   }
-  let best = -1, choice = [opts[opts.length - 1], "bank"];
-  for (const X of opts) {
-    const K2 = tsort(K, X);
-    const u = over ? 0 : aiUtility(B + bvt(K2), need);
-    if (u > best) { best = u; choice = [X, "bank"]; }
-    if (rollsLeft === 1) {
-      const r = aiLastRoll(K2, V.length - X.length, B, need, ndice);
-      yield;
-      if (r > best) { best = r; choice = [X, "roll"]; }
-    } else if (rollsLeft > 1) {
-      let tot = 0;
-      const N = 110;
-      for (let i = 0; i < N; i++) {
-        tot += aiUtility(aiRollout(K2, V.length - X.length, B, rollsLeft, need, ndice), need);
-        if (i % 15 === 14) yield;
+  if (level === "Moyen") {
+    let best = -1, choice = [opts[opts.length - 1], "bank"];
+    for (const X of opts) {
+      const K2 = tsort(K, X);
+      const u = over ? 0 : aiUtility(B + bvt(K2), need);
+      if (u > best) { best = u; choice = [X, "bank"]; }
+      if (rollsLeft === 1) {
+        const r = aiLastRoll(K2, V.length - X.length, B, need, ndice);
+        yield;
+        if (r > best) { best = r; choice = [X, "roll"]; }
+      } else if (rollsLeft > 1) {
+        let tot = 0;
+        const N = 110;
+        for (let i = 0; i < N; i++) {
+          tot += aiUtility(aiRollout(K2, V.length - X.length, B, rollsLeft, need, ndice), need);
+          if (i % 15 === 14) yield;
+        }
+        if (tot / N > best) { best = tot / N; choice = [X, "roll"]; }
       }
-      if (tot / N > best) { best = tot / N; choice = [X, "roll"]; }
+    }
+    return choice;
+  }
+  if (_W.size > 400000) _W.clear();
+  let win = 3000;
+  if (oppNeed !== null && oppNeed <= 1000) win = 8000;
+  if (need <= 1500) win *= 1.5;
+  const gNow = B + bvt(tsort(K, V));
+  let best = over ? 0 : gNow + (gNow === need ? win : 0), choice = [greedyKeep(K, V), "bank"];
+  if (rollsLeft > 0) {
+    const horizon = Math.min(rollsLeft, 2);
+    for (const X of subMultisets(V)) {
+      const v = yield* aiValue(tsort(K, X), V.length - X.length, B, horizon, need, win, ndice);
+      yield;
+      if (v > best + 1e-9) { best = v; choice = [X, "roll"]; }
     }
   }
   return choice;
@@ -447,12 +500,14 @@ function applyImpulse(d, r, n, j) {
   const rn = cross(r, n);
   for (let i = 0; i < 3; i++) d.w[i] += IINV * j * rn[i];
 }
+let SND_EVENTS = null;                                    // sons : chocs notés par la physique pendant la partie
+const snd = (kind, speed) => { if (SND_EVENTS) SND_EVENTS.push([kind, speed]); };
 function planeContacts(d) {
   d.floor = false;
   const hc = H - RC;
   const corners = CORNERS.map(c => mv(d.R, [c[0] * hc, c[1] * hc, c[2] * hc]));
   for (const [n, k, rest, mu] of PLANES) {
-    let deepest = 0;
+    let deepest = 0, hit = 0;
     for (let r of corners) {
       const p = [d.pos[0] + r[0], d.pos[1] + r[1], d.pos[2] + r[2]];
       const pen = k - dot(n, p) + RC;
@@ -462,6 +517,7 @@ function planeContacts(d) {
       deepest = Math.max(deepest, pen);
       let wr = cross(d.w, r), vp = [d.v[0] + wr[0], d.v[1] + wr[1], d.v[2] + wr[2]], vn = dot(vp, n);
       if (vn >= 0) continue;
+      hit = Math.min(hit, vn);
       const e = vn < -120 ? rest : 0;
       const rn = cross(r, n);
       const j = -(1 + e) * vn / (MINV + IINV * dot(rn, rn));
@@ -475,6 +531,7 @@ function planeContacts(d) {
       }
     }
     if (deepest > 0) for (let i = 0; i < 3; i++) d.pos[i] += n[i] * deepest;
+    if (hit < -150) snd(n[2] === 1 ? "felt" : "wall", -hit);
   }
 }
 function boxContacts(a, b) {
@@ -508,6 +565,7 @@ function boxContacts(a, b) {
     let va = [a.v[0] + ca[0], a.v[1] + ca[1], a.v[2] + ca[2]], vb = [b.v[0] + cb[0], b.v[1] + cb[1], b.v[2] + cb[2]];
     const vn = dot([va[0] - vb[0], va[1] - vb[1], va[2] - vb[2]], n);
     let ma = a.sleep ? 0 : 1, mb = b.sleep ? 0 : 1;
+    if (vn < -100) snd("dice", -vn);
     if (vn < -36) {
       if (a.sleep) { a.wake(); ma = 1; }
       if (b.sleep) { b.wake(); mb = 1; }
@@ -1028,6 +1086,155 @@ class Renderer {
   }
 }
 
+// ---------------------------------------------------------------- sons réalistes (fabriqués par le jeu, Web Audio)
+// Un dé plein de 16 mm vibre au-delà de 25 kHz (inaudible) : on entend le choc (durée de contact de Hertz)
+// et la résonance de ce qui est frappé (bord en bois, plateau sous la feutrine).
+const TAU = {Plastique: {dice: 175e-6, wall: 268e-6, felt: 3.8e-3},
+             Bois: {dice: 162e-6, wall: 219e-6, felt: 2.8e-3},
+             Laiton: {dice: 95e-6, wall: 501e-6, felt: 9.4e-3}};
+const WALL_MODES = [[443, 60, 1.0], [1222, 60, 0.7], [2391, 50, 0.5], [3955, 45, 0.35]];
+const BOARD_MODES = [[440, 22, 1.0], [1060, 22, 0.6], [1720, 18, 0.4], [2650, 15, 0.25]];
+const PLINTH_MODES = [[900, 25, 1.0], [2100, 22, 0.5]];
+const CLACK = {Plastique: [4300, 0.0035], Bois: [2300, 0.0025], Laiton: [7900, 0.006]};
+const CLACK_HI = {Plastique: 0.45, Bois: 0.12, Laiton: 0.45};
+const MAT_GAIN = {dice: {Plastique: 0.55, Bois: 0.6, Laiton: 1.0}, felt: {Plastique: 0.55, Bois: 0.4, Laiton: 1.0},
+                  wall: {Plastique: 0.5, Bois: 0.33, Laiton: 1.0}, place: {Plastique: 0.8, Bois: 0.6, Laiton: 1.0}};
+const SND_VARIANTS = {dice: 5, felt: 5, wall: 5, place: 3, roll: 1, shake: 1};
+
+function rng(seed) {                                     // hasard reproductible (mulberry32)
+  let a = 0;
+  for (const c of seed) a = (a * 31 + c.charCodeAt(0)) | 0;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function makeSound(kind, skin, i, SR) {
+  const r = rng(kind + skin + i), U = (a, b) => a + r() * (b - a);
+  const hs = (f, tau) => { const x = 2 * f * tau; return Math.abs(1 - x * x) < 1e-6 ? Math.PI / 4 : Math.abs(Math.cos(Math.PI * f * tau) / (1 - x * x)); };
+  const bp = (buf, start, f, q, amp, exc = 0.0015, dur = 0.06) => {   // bruit dans un filtre résonant : un « toc »
+    const w0 = 2 * Math.PI * f / SR; if (w0 >= Math.PI * 0.95) return;
+    const al = Math.sin(w0) / (2 * q), a0 = 1 + al, b0 = al / a0, b2 = -al / a0, a1 = -2 * Math.cos(w0) / a0, a2 = (1 - al) / a0;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, e = 1;
+    const n = Math.min(buf.length - start, Math.floor(dur * SR)), ke = Math.exp(-1 / (exc * SR));
+    for (let k = 0; k < n; k++) {
+      const x = e > 1e-4 ? U(-1, 1) * e : 0; e *= ke;
+      const y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y;
+      buf[start + k] += amp * y;
+    }
+  };
+  const thump = (buf, start, fc, dec, amp) => {         // choc sourd : bruit passe-bas
+    const k = 1 - Math.exp(-2 * Math.PI * fc / SR), kd = Math.exp(-1 / (dec * SR));
+    let y1 = 0, y2 = 0, e = 1;
+    const n = Math.min(buf.length - start, Math.floor(dec * 8 * SR));
+    for (let j = 0; j < n; j++) { y1 += k * (U(-1, 1) * e - y1); y2 += k * (y1 - y2); buf[start + j] += amp * y2; e *= kd; }
+  };
+  const clack = (buf, start, amp) => {                  // dé contre dé : plusieurs micro-contacts
+    const [f, d] = CLACK[skin], n = 2 + Math.floor(r() * 3);
+    for (let k = 0; k < n; k++) {
+      const p = start + (k ? Math.floor(U(0, 0.0035) * SR) : 0), g = amp * (k ? U(0.25, 0.6) : 1);
+      bp(buf, p, f * U(0.8, 1.2), 1.4, g, d * 0.5, d * 6);
+      bp(buf, p, f * U(1.6, 2.2), 1.8, g * CLACK_HI[skin], d * 0.3, d * 4);
+      bp(buf, p, f * U(0.45, 0.6), 1.2, g * 0.35, d * 0.6, d * 6);
+    }
+  };
+  const knock = (buf, start, modes, tau, amp, qs = 0.35) => {   // bois frappé : vrais modes, amortis
+    for (const [f, q, a] of modes) {
+      const g = amp * a * hs(f, tau), qq = Math.max(3, q * qs);
+      for (const df of [1, U(1.06, 1.15), U(0.86, 0.94)])
+        bp(buf, start, f * df * U(0.97, 1.03), qq, g * (df === 1 ? 1 : 0.45), 0.0012, Math.min(0.25, qq / (Math.PI * f) * 7));
+    }
+  };
+  const tau = TAU[skin];
+  let buf;
+  if (kind === "dice") { buf = new Float32Array(Math.floor(0.05 * SR)); clack(buf, 0, 1); }
+  else if (kind === "felt") {
+    buf = new Float32Array(Math.floor(0.16 * SR)); const t = tau.felt * U(0.8, 1.25);
+    thump(buf, 0, Math.min(900, 0.9 / t), 0.012, 1); knock(buf, 0, BOARD_MODES, t, 0.5, 0.3); clack(buf, 0, 0.05);
+  } else if (kind === "wall") {
+    buf = new Float32Array(Math.floor(0.2 * SR)); const t = tau.wall * U(0.85, 1.25);
+    knock(buf, 0, WALL_MODES, t, 1); clack(buf, 0, 0.35); thump(buf, 0, 400, 0.008, 0.4);
+  } else if (kind === "place") {
+    buf = new Float32Array(Math.floor(0.12 * SR));
+    thump(buf, 0, 350, 0.015, 1); knock(buf, 0, PLINTH_MODES, tau.felt * 1.3, 0.35, 0.3);
+  } else {                                               // boucles : roulement / dés secoués
+    const len = kind === "roll" ? 1.5 : 1.6, n = Math.floor(len * SR);
+    buf = new Float32Array(n);
+    for (let t = 0.02; t < len - 0.1; ) {
+      const p = Math.floor(t * SR);
+      if (kind === "roll") { thump(buf, p, U(250, 600), U(0.004, 0.012), U(0.15, 0.4)); if (r() < 0.15) clack(buf, p, U(0.03, 0.08)); t += U(0.008, 0.03); }
+      else { if (r() < 0.7) clack(buf, p, U(0.25, 1)); else thump(buf, p, U(300, 700), U(0.004, 0.01), U(0.3, 0.6)); t += U(0.02, 0.065); }
+    }
+    const fade = Math.floor(0.08 * SR);                  // boucle sans à-coup
+    for (let k = 0; k < fade; k++) { const a = k / fade; buf[k] = buf[k] * a + buf[n - fade + k] * (1 - a); }
+    buf = buf.slice(0, n - fade);
+  }
+  let m = 1e-9; for (const x of buf) m = Math.max(m, Math.abs(x));
+  const g = (kind === "roll" ? 0.7 : 0.9) / m, fl = Math.min(buf.length, 220);
+  for (let k = 0; k < buf.length; k++) buf[k] *= g * (k >= buf.length - fl ? (buf.length - k) / fl : 1);
+  return buf;
+}
+
+const SND = {
+  ctx: null, master: null, bank: {}, skin: null, loops: {}, last: {},
+  init() {                                               // le son ne démarre qu'après un premier toucher (règle des navigateurs)
+    if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); return; }
+    try {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = this.ctx.createDynamicsCompressor();  // pas de saturation quand tout tape en même temps
+      comp.threshold.value = -10; comp.ratio.value = 4;
+      this.master = this.ctx.createGain(); this.master.connect(comp); comp.connect(this.ctx.destination);
+      this.setVolume();
+      this.load(SKIN);
+    } catch (e) { this.ctx = null; }
+  },
+  setVolume() { if (this.master) this.master.gain.value = A.s.muet ? 0 : (A.s.volume ?? 80) / 100; },
+  load(skin) {
+    if (!this.ctx || skin === this.skin) return;
+    this.stopAll(); this.bank = {}; this.skin = skin;
+    const SR = this.ctx.sampleRate;
+    for (const [kind, nv] of Object.entries(SND_VARIANTS)) {
+      this.bank[kind] = [];
+      for (let i = 0; i < nv; i++) {
+        const data = makeSound(kind, skin, i, SR), b = this.ctx.createBuffer(1, data.length, SR);
+        b.copyToChannel(data, 0); this.bank[kind].push(b);
+      }
+    }
+  },
+  play(kind, strength) {
+    if (!this.ctx || !this.bank[kind] || strength <= 0.01 || A.s.muet) return;
+    const v = Math.min(1, strength) ** 0.8 * ((MAT_GAIN[kind] || {})[this.skin] ?? 1);
+    if (v <= 0.005) return;
+    const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    src.buffer = this.bank[kind][Math.floor(Math.random() * this.bank[kind].length)];
+    g.gain.value = v; src.connect(g); g.connect(this.master); src.start();
+  },
+  loop(kind, vol) {
+    if (!this.ctx || !this.bank[kind]) return;
+    let L = this.loops[kind];
+    if (vol > 0.003) {
+      if (!L) {
+        const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+        src.buffer = this.bank[kind][0]; src.loop = true; g.gain.value = 0;
+        src.connect(g); g.connect(this.master); src.start();
+        L = this.loops[kind] = {src, g};
+      }
+      L.g.gain.setTargetAtTime(Math.min(1, vol), this.ctx.currentTime, 0.03);
+    } else if (L) { L.src.stop(); delete this.loops[kind]; }
+  },
+  stopAll() { for (const k of Object.keys(this.loops)) this.loop(k, 0); },
+  events(ev, dice) {                                     // un son par type de choc et par image, au plus fort
+    const best = {};
+    for (const [k, sp] of ev) best[k] = Math.max(best[k] || 0, sp);
+    const scale = {felt: 2600, wall: 2400, dice: 2000}, gap = {felt: 0.05, wall: 0.04, dice: 0.03}, now = performance.now() / 1000;
+    for (const [k, sp] of Object.entries(best)) {
+      const st = (sp - 200) / scale[k];
+      if (st > 0.04 && now - (this.last[k] || 0) >= gap[k]) { this.last[k] = now; this.play(k, st); }
+    }
+    let roll = 0;
+    for (const d of dice) if (!d.kept && !d.sleep && d.floor) roll += Math.hypot(d.v[0], d.v[1]);
+    this.loop("roll", Math.min(1, roll / 2200) * 0.6);
+  },
+};
+
 // ---------------------------------------------------------------- fond animé de l'accueil
 class HomeAnim {
   constructor() {
@@ -1131,7 +1338,7 @@ class HomeAnim {
 const $ = id => document.getElementById(id);
 const PCOL = ["#1FA3BA", "#E0474C", "#E5B93A", "#12B76A", "#9B7BD4", "#E07A3A"];
 const IA_LEVELS = ["Facile", "Moyen", "Difficile"];
-const DEFAULTS = {theme: "Sombre", skin: "Plastique", orient: "Portrait", ndice: 6, target: 10000, maxRolls: 2,
+const DEFAULTS = {theme: "Sombre", skin: "Plastique", orient: "Portrait", ndice: 6, target: 10000, maxRolls: 2, volume: 80, muet: false,
                   iaLevel: "Moyen", players: [{name: "Joueur 1", ia: false}, {name: "IA", ia: true}]};
 const STORE = "lina10000_reglages";
 
@@ -1165,7 +1372,9 @@ const A = {
     new ResizeObserver(() => this.resize()).observe($("stage"));
     addEventListener("keydown", e => this.key(e, true));
     addEventListener("keyup", e => this.key(e, false));
-    addEventListener("blur", () => { this.charging = false; this.drawCharge(); });
+    addEventListener("blur", () => { this.charging = false; SND.stopAll(); this.drawCharge(); });
+    addEventListener("pointerdown", () => SND.init(), {capture: true});
+    addEventListener("keydown", () => SND.init(), {capture: true});
     setInterval(() => this.clock(), 1000); this.clock();
     this.show("home");
     this.last = performance.now();
@@ -1255,7 +1464,12 @@ const A = {
   buildSettings() {
     const s = this.s;
     this.seg($("sTheme"), ["Sombre", "Clair"], s.theme, v => { s.theme = v; this.save(); this.applyLook(); });
-    this.seg($("sSkin"), Object.keys(SKINS), s.skin, v => { s.skin = v; this.save(); applySkin(v); this.dirty = true; });
+    this.seg($("sSkin"), Object.keys(SKINS), s.skin, v => { s.skin = v; this.save(); applySkin(v); SND.load(v); this.dirty = true; });
+    const vol = $("iVol"), vl = $("vVol");
+    vol.value = s.volume ?? 80; vl.textContent = vol.value + " %";
+    vol.oninput = () => { s.volume = +vol.value; vl.textContent = vol.value + " %"; SND.setVolume(); };
+    vol.onchange = () => { this.save(); SND.init(); SND.play("dice", 0.6); };
+    this.seg($("sMute"), ["Activé", "Coupé"], s.muet ? "Coupé" : "Activé", v => { s.muet = v === "Coupé"; this.save(); SND.setVolume(); if (s.muet) SND.stopAll(); });
     this.seg($("sOrient"), ["Portrait", "Paysage"], s.orient, v => { s.orient = v; this.save(); this.setOrient(v); });
     $("bFull").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
   },
@@ -1283,7 +1497,7 @@ const A = {
     this.newTurn();
     this.show("game");
   },
-  stopGame() { this.gen++; this.charging = false; this.g = null; this.dice = []; this.aiGen = null; this.show("home"); },
+  stopGame() { this.gen++; this.charging = false; SND.stopAll(); this.g = null; this.dice = []; this.aiGen = null; this.show("home"); },
   isAI() { return !!this.g && !!this.g.players[this.g.cur].ia; },
   newTurn() {
     this.dice = []; this.banked = 0; this.rolls = 0; this.rolling = false; this.done = false;
@@ -1292,16 +1506,18 @@ const A = {
     if (this.isAI()) this.aiLater(1000, () => this.aiRoll());
     this.dirty = true;
   },
-  canRoll() { return !!this.g && !this.rolling && !this.done && (!this.g.maxRolls || this.rolls < this.g.maxRolls); },
-  startCharge() { if (this.page === "game" && !this.charging && this.canRoll() && !this.isAI()) { this.charging = true; this.charge = 0; } },
-  releaseCharge() { if (this.charging) { this.charging = false; this.roll(Math.max(0.1, this.charge)); this.drawCharge(); } },
+  canRoll() {                                       // tout ramassé : on ne relance plus, on marque
+    return !!this.g && !this.rolling && !this.done && (!this.g.maxRolls || this.rolls < this.g.maxRolls)
+      && !(this.dice.length && this.dice.every(d => d.kept));
+  },
+  startCharge() {
+    SND.init();
+    if (this.page === "game" && !this.charging && this.canRoll() && !this.isAI()) { this.charging = true; this.charge = 0; SND.loop("shake", 0.45); }
+  },
+  releaseCharge() { if (this.charging) { this.charging = false; SND.loop("shake", 0); this.roll(Math.max(0.1, this.charge)); this.drawCharge(); } },
   roll(force) {
     if (!this.canRoll()) return;
     if (!this.dice.length) for (let i = 0; i < this.g.ndice; i++) this.dice.push(new Die());
-    if (this.dice.every(d => d.kept)) {                 // tous gardés : on relance tout
-      this.banked += bestValue(this.dice.map(d => d.value));
-      for (const d of this.dice) d.kept = false;
-    }
     this.rolls++; this.msg("");
     const throwD = this.dice.filter(d => !d.kept);
     throwD.forEach((d, k) => {
@@ -1327,13 +1543,14 @@ const A = {
     if (!best) return;
     if (best.kept) {
       best.kept = false;
+      SND.play("felt", 0.25);
       let p = [BW / 2, BD / 2, H];
       for (let i = 0; i < 200; i++) {
         p = [unif(S * 1.2, BW - S * 1.2), unif(S * 1.2, BD - S * 1.2), H];
         if (this.dice.every(o => o === best || o.kept || Math.hypot(p[0] - o.pos[0], p[1] - o.pos[1]) > S * 1.7)) break;
       }
       best.target = p;
-    } else best.kept = true;
+    } else { best.kept = true; SND.play("place", 0.6); }
     this.placeKept();
   },
   placeKept() {
@@ -1382,8 +1599,9 @@ const A = {
   aiRoll() { if (this.canRoll()) this.roll(unif(0.35, 1)); },
   aiStartThink() {
     const g = this.g, p = g.players[g.cur];
+    const opp = g.players.filter(q => q !== p).map(q => g.target - q.score);
     this.aiGen = aiThink(g.iaLevel, this.dice.filter(d => d.kept).map(d => d.value), this.dice.filter(d => !d.kept).map(d => d.value),
-                         this.banked, this.aiCap() - this.rolls, g.target - p.score, g.ndice);
+                         this.banked, this.aiCap() - this.rolls, g.target - p.score, g.ndice, opp.length ? Math.min(...opp) : null);
     this.msg("réfléchit...");
   },
   aiRun() {                                        // 4 ms par image au plus : aucun ralentissement
@@ -1393,7 +1611,11 @@ const A = {
     if (!r.done) return;
     this.aiGen = null;
     const [X, act] = r.value, vals = X.slice();
-    for (const d of this.dice) if (!d.kept && vals.includes(d.value)) { vals.splice(vals.indexOf(d.value), 1); d.kept = true; }
+    let k = 0;
+    for (const d of this.dice) if (!d.kept && vals.includes(d.value)) {
+      vals.splice(vals.indexOf(d.value), 1); d.kept = true;
+      setTimeout(() => SND.play("place", 0.55), 120 + 110 * k++);
+    }
     this.placeKept(); this.msg("");
     this.aiLater(900, () => (act === "roll" && this.rolls < this.aiCap() && this.canRoll()) ? this.roll(unif(0.35, 1)) : this.bank(true));
   },
@@ -1403,7 +1625,7 @@ const A = {
     const b = $("bRoll");
     b.onpointerdown = e => { b.setPointerCapture(e.pointerId); this.startCharge(); };
     b.onpointerup = () => this.releaseCharge();
-    b.onpointercancel = () => { this.charging = false; this.drawCharge(); };
+    b.onpointercancel = () => { this.charging = false; SND.loop("shake", 0); this.drawCharge(); };
     $("bBank").onclick = () => this.bank();
     $("bStop").onclick = () => this.stopGame();
     this.canvas.addEventListener("pointerdown", e => {
@@ -1445,7 +1667,8 @@ const A = {
 
   // --- boucle
   tickGame(el) {
-    if (this.charging) { this.charge = Math.min(1, this.charge + el / 0.9); this.drawCharge(); }
+    if (this.charging) { this.charge = Math.min(1, this.charge + el / 0.9); this.drawCharge(); SND.loop("shake", 0.45 + 0.45 * this.charge); }
+    if (this.page !== "game" || !this.g) SND.stopAll();
     if (!this.g) return;
     if (this.aiGen) this.aiRun();
     let moving = false;
@@ -1456,7 +1679,10 @@ const A = {
     }
     this.acc += el * TIME_SCALE;
     let steps = 0;
+    SND_EVENTS = [];
     while (this.acc >= 1 / 600 && steps < 60) { step(this.dice, 1 / 600); this.acc -= 1 / 600; steps++; }
+    if (this.page === "game") SND.events(SND_EVENTS, this.dice);
+    SND_EVENTS = null;
     const was = this.rolling;
     this.rolling = this.dice.some(d => !d.kept && !d.sleep);
     if (this.rolling || moving) this.dirty = true;
@@ -1489,13 +1715,18 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", 
 window.addEventListener("DOMContentLoaded", () => A.init());
 // installation comme une appli (page servie en https ou depuis localhost)
 let installEvt = null;
+const INSTALLED = () => matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches
+  || navigator.standalone === true;
 addEventListener("beforeinstallprompt", e => {
   e.preventDefault(); installEvt = e;
+  if (INSTALLED()) return;                              // déjà dans l'appli installée : pas de section Installer
   $("rowInstall").hidden = false;
   $("bInstall").onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("rowInstall").hidden = true; };
 });
 addEventListener("appinstalled", () => { $("rowInstall").hidden = true; });
 
+
+document.addEventListener("DOMContentLoaded", () => { const v = document.getElementById("appVer"); if (v) v.textContent = "LINA 10 000 v" + APP_VERSION; });
 
 /* ===================== MISE A JOUR (service worker) ===================== */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
@@ -1518,7 +1749,6 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     if (!reloaded) { reloaded = true; location.replace(location.pathname.replace(/index\.html$/, "") + "?r=" + Date.now()); }
   });
 }
-document.addEventListener("DOMContentLoaded", () => { const v = document.getElementById("appVer"); if (v) v.textContent = "LINA 10 000 v" + APP_VERSION; });
 
 </script>
 </body>
