@@ -39,6 +39,10 @@ main { flex:1; position:relative; min-height:0; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:12px; }
 .row { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line); }
 .row:last-child { border-bottom:none; }
+.row.col { flex-direction:column; align-items:stretch; gap:8px; }
+.row.col .segbox, .row .cbtns { display:flex; gap:8px; } .row.col .segbox { gap:2px; }
+.row.col .segbox button, .row .cbtns button { flex:1; }
+.row b.one { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .row .t { flex:1; } .row b { font-size:14px; display:block; } .row .muted { font-size:12px; }
 .segbox { display:inline-flex; background:var(--seg); border-radius:8px; padding:3px; gap:2px; flex:none; }
 .segbox button { background:transparent; padding:5px 11px; border-radius:6px; font-size:12px; color:var(--txt2); font-weight:600; }
@@ -151,15 +155,15 @@ main { flex:1; position:relative; min-height:0; }
         <div class="card">
           <div class="prows"><b style="font-size:14px">Joueurs</b><div class="muted" style="font-size:12px">Choisis Joueur ou IA pour chacun (6 maximum).</div>
             <div id="plist"></div><button id="addP" class="seg">+&nbsp;&nbsp;Ajouter un joueur</button></div>
-          <div class="row"><div class="t"><b>Difficulté de l'IA</b><div class="muted">Facile : joue simple. Moyen : calcule son dernier lancer. Difficile : calcule toutes les suites.</div></div><div id="sIA"></div></div>
+          <div class="row col"><div class="t"><b>Difficulté de l'IA</b><div class="muted">Plus le niveau monte, mieux l'IA choisit ses dés et le moment de s'arrêter.</div></div><div id="sIA"></div></div>
           <div class="row"><div class="t"><b>Nombre de dés</b></div><div id="sDice"></div></div>
           <div class="row"><div class="t"><b>Score à atteindre</b><div class="muted">Il faut tomber pile dessus.</div></div><input id="iTarget" type="number" min="1"></div>
           <div class="row"><div class="t"><b>Lancers max par tour</b><div class="muted">0 = illimité.</div></div><input id="iRolls" type="number" min="0"></div>
         </div>
         <div class="btns"><button id="bPlay" class="primary">Jouer</button><button id="bResume" class="seg">Reprendre la partie</button></div>
         <div class="sectionTitle">JOUER EN LIGNE</div>
-        <div class="card"><div class="row"><div class="t"><b>Chacun sur son téléphone</b><div class="muted">Connexion directe entre appareils, sans serveur. Les joueurs ci-dessus jouent sur ton appareil.</div></div>
-          <button id="bHost" class="seg">Créer</button><button id="bJoin" class="seg">Rejoindre</button></div></div>
+        <div class="card"><div class="row col"><div class="t"><b class="one">Chacun sur son téléphone</b><div class="muted">Connexion directe entre appareils, sans serveur. Les joueurs ci-dessus jouent sur ton appareil.</div></div>
+          <div class="cbtns"><button id="bHost" class="seg">Créer</button><button id="bJoin" class="seg">Rejoindre</button></div></div></div>
       </div></div>
     </section>
     <section id="p-game" class="page" hidden>
@@ -197,6 +201,9 @@ main { flex:1; position:relative; min-height:0; }
     </div></section>
     <div id="nogl" hidden><div class="card" style="padding:24px">La 3D (WebGL 2) n'est pas disponible dans ce navigateur.</div></div>
   </main>
+  <div id="askModal" class="nmodal" hidden><div class="card" style="width:min(380px,100%)">
+    <b id="askTxt" style="font-size:15px;display:block;margin-bottom:6px"></b><div id="askSub" class="muted" style="font-size:12px"></div>
+    <div class="cbtns" style="display:flex;gap:8px;margin-top:14px"><button id="askNo" class="seg" style="flex:1">Annuler</button><button id="askYes" class="primary" style="flex:1;padding:8px 14px">Oui</button></div></div></div>
   <div id="netModal" class="nmodal" hidden><div class="card">
     <div class="nhead"><b id="netTitle">Partie en ligne</b><button id="netClose" class="seg">Fermer</button></div>
     <div id="netHost" hidden>
@@ -231,7 +238,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.4.1";
+const APP_VERSION = "1.4.2";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -1290,8 +1297,10 @@ const SND = {
 const ICE = [{urls: "stun:stun.l.google.com:19302"}];
 const ROLL_TIME = 60, PICK_TIME = 120, WARN_TIME = 20;     // minuteurs d'inactivité (secondes), en ligne seulement
 
-// salons : rendez-vous sur le serveur gratuit PeerJS Cloud (il ne voit que le code du salon et la mise en relation)
-const SIG_URL = (() => { try { return localStorage.getItem("lina10000_sig"); } catch (e) { return null; } })() || "wss://0.peerjs.com/peerjs";
+// salons : rendez-vous sur deux serveurs MQTT publics gratuits (ils ne voient que le code du salon et la mise en relation)
+const SIG_URLS = ((() => { try { return localStorage.getItem("lina10000_sig"); } catch (e) { return null; } })()
+  || "wss://broker.hivemq.com:8884/mqtt,wss://broker.emqx.io:8084/mqtt").split(",");
+const SIG_TOPIC = "lina10000/v1/";
 const ROOM_PREFIX = "lina10000-";
 const roomId = code => ROOM_PREFIX + String(code).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
 function passHash(pass, code) {                           // le mot de passe ne circule jamais en clair
@@ -1304,23 +1313,72 @@ function passHash(pass, code) {                           // le mot de passe ne 
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36);
 }
-class Sig {                                              // connexion au serveur de rendez-vous
-  constructor(id, token, onMsg, onOpen, onErr) {
-    this.id = id; this.onMsg = onMsg; this.closed = false;
-    this.ws = new WebSocket(`${SIG_URL}?key=peerjs&id=${encodeURIComponent(id)}&token=${token}&version=1.5.4`);
-    this.ws.onmessage = e => {
-      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.type === "OPEN") onOpen();
-      else if (m.type === "ID-TAKEN") onErr("taken");
-      else if (m.type === "ERROR") onErr((m.payload && m.payload.msg) || "erreur");
-      else onMsg(m);
+class Sig {                                              // connexion au serveur de rendez-vous (petit client MQTT 3.1.1)
+  // id : boîte aux lettres (code du salon pour l'hôte). host=true : vérifie d'abord qu'aucun autre hôte n'a ce code.
+  constructor(id, host, onMsg, onOpen, onErr) {
+    this.id = id; this.onMsg = onMsg; this.closed = false; this.opened = false;
+    this.me = "n" + Math.random().toString(36).slice(2, 12);           // boîte privée de cette connexion
+    this.seen = new Set(); this.socks = [];
+    let fails = 0, ready = false;
+    const enc = new TextEncoder();
+    const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+    const pkt = (t, body) => { const l = []; let n = body.length; do { let d = n % 128; n = Math.floor(n / 128); if (n) d |= 128; l.push(d); } while (n); return new Uint8Array([t, ...l, ...body]); };
+    this.pub = (topic, obj) => {
+      const data = pkt(0x30, [...str(SIG_TOPIC + topic), ...enc.encode(JSON.stringify(obj))]);
+      for (const w of this.socks) if (w.ok) try { w.send(data); } catch (e) { /* coupé */ }
     };
-    this.ws.onerror = () => { if (!this.closed) onErr("réseau"); };
-    this.hb = setInterval(() => this.raw({type: "HEARTBEAT"}), 5000);
+    const recv = obj => {
+      if (!obj || this.seen.has(obj.mid)) return;                       // même message reçu par les deux serveurs
+      this.seen.add(obj.mid);
+      if (obj.type === "WHO") { if (this.opened && obj.src !== this.me) this.pub(obj.src, {type: "HERE", mid: Math.random()}); return; }
+      if (obj.type === "HERE") { if (!this.opened && !this.closed) { this.close(); onErr("taken"); } return; }
+      if (this.opened) this.onMsg(obj);
+    };
+    const start = () => {                                              // premier serveur prêt
+      if (ready) return; ready = true;
+      if (!host) { this.opened = true; onOpen(); return; }
+      this.pub(this.id, {type: "WHO", src: this.me, mid: Math.random()});
+      setTimeout(() => { if (!this.closed && !this.opened) { this.opened = true; onOpen(); } }, 2500);
+    };
+    for (const url of SIG_URLS) {
+      let w;
+      try { w = new WebSocket(url, "mqtt"); } catch (e) { fails++; continue; }
+      w.binaryType = "arraybuffer"; this.socks.push(w);
+      let buf = new Uint8Array(0);
+      w.onopen = () => w.send(pkt(0x10, [...str("MQTT"), 4, 2, 0, 60, ...str("l" + Math.random().toString(36).slice(2, 14))]));
+      w.onmessage = e => {
+        const add = new Uint8Array(e.data), nb = new Uint8Array(buf.length + add.length);
+        nb.set(buf); nb.set(add, buf.length); buf = nb;
+        for (;;) {                                                     // découpe les paquets MQTT
+          let i = 1, n = 0, mul = 1, d;
+          do { if (i >= buf.length) return; d = buf[i++]; n += (d & 127) * mul; mul *= 128; } while (d & 128);
+          if (buf.length < i + n) return;
+          const h0 = buf[0], t = h0 >> 4, body = buf.slice(i, i + n); buf = buf.slice(i + n);
+          if (t === 2) w.send(pkt(0x82, [0, 1, ...str(SIG_TOPIC + this.id), 0, ...str(SIG_TOPIC + this.me), 0]));
+          else if (t === 9) { w.ok = true; start(); }
+          else if (t === 3) {
+            const tl = (body[0] << 8) | body[1], qos = (h0 >> 1) & 3;
+            const off = 2 + tl + (qos ? 2 : 0);
+            try { recv(JSON.parse(new TextDecoder().decode(body.slice(off)))); } catch (x) { /* message illisible */ }
+          }
+        }
+      };
+      w.onerror = () => {};
+      w.onclose = () => {
+        const was = w.ok; w.ok = false;
+        if (this.closed) return;
+        if (!was) { if (++fails >= SIG_URLS.length && !ready) onErr("réseau"); return; }
+        if (!this.socks.some(x => x.ok)) onErr("coupé");               // plus aucun serveur
+      };
+    }
+    if (fails >= SIG_URLS.length) setTimeout(() => onErr("réseau"), 0);
+    this.hb = setInterval(() => { for (const w of this.socks) if (w.ok) try { w.send(new Uint8Array([0xc0, 0])); } catch (e) { /* coupé */ } }, 30000);
   }
-  raw(o) { try { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); } catch (e) { /* coupé */ } }
-  send(type, dst, payload) { this.raw({type, dst, payload}); }
-  close() { this.closed = true; clearInterval(this.hb); this.raw({type: "LEAVE"}); try { this.ws.close(); } catch (e) { /* déjà fermé */ } }
+  send(type, dst, payload) { this.pub(dst, {type, src: this.me, payload, mid: Math.random().toString(36).slice(2)}); }
+  close() {
+    this.closed = true; clearInterval(this.hb);
+    for (const w of this.socks) { try { if (w.ok) w.send(new Uint8Array([0xe0, 0])); w.close(); } catch (e) { /* déjà fermé */ } }
+  }
 }
 
 const NET = {
@@ -1356,12 +1414,10 @@ const NET = {
   openRoom(code, pass) {
     this.leave(); this.role = "host"; this.room = {code, pass};
     const id = roomId(code);
-    let tok = Math.random().toString(36).slice(2, 12);
-    try { const t = JSON.parse(localStorage.getItem("lina10000_tok") || "{}"); tok = t[id] || tok; t[id] = tok; localStorage.setItem("lina10000_tok", JSON.stringify(t)); } catch (e) { /* sans stockage */ }
     NETUI.status("Ouverture du salon...");
-    this.sig = new Sig(id, tok, m => this.onHostSig(m),
+    this.sig = new Sig(id, true, m => this.onHostSig(m),
       () => NETUI.status(`Salon « ${code} » ouvert${pass ? " avec mot de passe" : ""}. Donne le code à tes amis.`),
-      err => { NETUI.status(err === "taken" ? "Ce code est déjà utilisé par un autre salon. Choisis-en un autre (ou réessaie dans 1 min)." : "Serveur de salons injoignable (" + err + "). Utilise l'invitation par lien."); this.closeSig(); });
+      err => { NETUI.status(err === "taken" ? "Ce code est déjà utilisé par un autre salon. Choisis-en un autre." : err === "coupé" ? "Connexion au serveur de salons perdue. Rouvre le salon." : "Serveur de salons injoignable. Utilise l'invitation par lien."); this.closeSig(); });
   },
   async onHostSig(m) {
     const p = m.payload || {};
@@ -1386,10 +1442,9 @@ const NET = {
     NETUI.status("Recherche du salon...");
     let found = false;
     const fail = t => { if (!found) { NETUI.status(t); this.leave(); } };
-    this.sig = new Sig(me, Math.random().toString(36).slice(2, 12), async m => {
+    this.sig = new Sig(me, false, async m => {
       const p = m.payload || {};
-      if (m.type === "EXPIRE" || m.type === "LEAVE") fail("Salon introuvable. Vérifie le code (l'hôte doit l'avoir ouvert).");
-      else if (m.type === "ANSWER" && p.err) {
+      if (m.type === "ANSWER" && p.err) {
         found = true;
         NETUI.status({pass: "Mot de passe incorrect.", full: "Salon complet (6 joueurs).", started: "La partie a déjà commencé."}[p.err] || "Refusé.");
         this.leave();
@@ -1402,7 +1457,7 @@ const NET = {
     }, () => {
       this.sig.send("OFFER", roomId(code), {join: 1, name: (A.s.players[0] || {}).name || "Invité", ph: pass ? passHash(pass, code) : "", v: APP_VERSION});
       setTimeout(() => fail("Salon introuvable. Vérifie le code (l'hôte doit l'avoir ouvert)."), 9000);
-    }, err => fail("Serveur de salons injoignable (" + err + "). Utilise le lien en secours."));
+    }, err => fail(err === "coupé" ? "Connexion au serveur de salons perdue. Réessaie." : "Serveur de salons injoignable. Utilise le lien en secours."));
   },
   // --- hôte
   async hostInvite(raw = false) {
@@ -1736,7 +1791,7 @@ const A = {
     addEventListener("pointerdown", () => SND.init(), {capture: true});
     addEventListener("keydown", () => SND.init(), {capture: true});
     setInterval(() => this.clock(), 1000); this.clock();
-    this.show("home");
+    this.show("home"); this.backBtn();
     this.last = performance.now();
     requestAnimationFrame(t => this.frame(t));
   },
@@ -1750,6 +1805,27 @@ const A = {
   },
   bg() { return this.s.theme === "Clair" ? [0.957, 0.957, 0.961] : [0.039, 0.039, 0.039]; },
 
+  ask(txt, sub, yes, no) {                                  // petite confirmation
+    $("askTxt").textContent = txt; $("askSub").textContent = sub || ""; $("askModal").hidden = false;
+    $("askYes").onclick = () => { $("askModal").hidden = true; yes(); };
+    $("askNo").onclick = () => { $("askModal").hidden = true; if (no) no(); };
+  },
+  backBtn() {                                               // bouton retour du téléphone : revient à l'accueil
+    history.replaceState({lina: 0}, "");
+    history.pushState({lina: 1}, "");
+    window.addEventListener("popstate", () => {
+      const stay = () => history.pushState({lina: 1}, "");
+      if (!$("askModal").hidden) { $("askNo").click(); return stay(); }
+      if (!$("netModal").hidden) { $("netClose").click(); return stay(); }
+      if (this.page === "home") return history.back();                          // quitte l'appli
+      if (this.page === "game" && this.g && $("modal").hidden) {
+        stay();
+        this.ask("Revenir à l'accueil ?", "La partie reste en pause : « Reprendre la partie » sur l'accueil.", () => this.show("home"));
+        return;
+      }
+      stay(); this.show("home");
+    });
+  },
   show(p) {
     if (p === "game" && !this.g) p = "home";
     this.page = p;
