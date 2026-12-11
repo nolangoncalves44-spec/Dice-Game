@@ -231,7 +231,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.4.0";
+const APP_VERSION = "1.4.1";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -1707,10 +1707,12 @@ const A = {
   load() {
     let s = {};
     try { s = JSON.parse(localStorage.getItem(STORE) || "{}"); } catch (e) { s = {}; }
+    const firstOrient = !s.orient;
     s = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), s);
     if (!Array.isArray(s.players) || !s.players.length) s.players = JSON.parse(JSON.stringify(DEFAULTS.players));
     if (!IA_LEVELS.includes(s.iaLevel)) s.iaLevel = "Moyen";
     this.s = s;
+    if (firstOrient && new URLSearchParams(location.search).get("o") === "paysage") { s.orient = "Paysage"; this.save(); }   // lanceur PC
   },
   save() { try { localStorage.setItem(STORE, JSON.stringify(this.s)); } catch (e) { /* navigateur privé */ } },
 
@@ -2200,7 +2202,7 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       if (document.querySelector(".upd")) return;
       const b = document.createElement("button"); b.className = "upd";
       b.innerHTML = "Nouvelle version disponible <b>Mettre à jour</b>";
-      b.onclick = () => w.postMessage("skip");
+      b.onclick = () => { window._updating = true; w.postMessage("skip"); };
       document.body.appendChild(b);
     };
     if (reg.waiting && navigator.serviceWorker.controller) ask(reg.waiting);
@@ -2210,8 +2212,8 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update(); });
   });
   let reloaded = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (!reloaded) { reloaded = true; location.replace(location.pathname.replace(/index\.html$/, "") + "?r=" + Date.now()); }
+  navigator.serviceWorker.addEventListener("controllerchange", () => {   // recharge seulement après « Mettre à jour »
+    if (!reloaded && window._updating) { reloaded = true; location.reload(); }
   });
 }
 
