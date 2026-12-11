@@ -256,7 +256,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.4.6";
+const APP_VERSION = "1.4.7";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -1495,7 +1495,8 @@ const NET = {
     const id = "p" + (++this.seq) + Math.random().toString(36).slice(2, 6);
     const pc = new RTCPeerConnection({iceServers: ICE});
     const dc = pc.createDataChannel("jeu", {ordered: true});
-    const peer = {id, pc, dc, name: "Invité", open: false};
+    const fast = pc.createDataChannel("pos", {ordered: false, maxRetransmits: 0});   // positions des dés : un message perdu est remplacé par le suivant
+    const peer = {id, pc, dc, fast, name: "Invité", open: false};
     this.peers.push(peer);
     dc.onopen = () => { peer.open = true; this.sendTo(peer, {t: "welcome", id, v: APP_VERSION}); NETUI.render(); };
     dc.onmessage = e => this.onHostMsg(peer, JSON.parse(e.data));
@@ -1531,7 +1532,7 @@ const NET = {
         if (!p) { this.sendTo(peer, {t: "refuse"}); return; }
         p.ia = false; p.owner = peer.id; delete p.left;
         g0.log.push([p.name + " est revenu", "#3FB27F"]);
-        A.playerBack(p); NET.lastSend = 0;
+        A.playerBack(p); NET.lastFull = 0;
       }
       NETUI.render(); this.lobby(); return;
     }
@@ -1552,6 +1553,7 @@ const NET = {
   async guestAnswer(offer) {
     const pc = this.pc = new RTCPeerConnection({iceServers: ICE});
     pc.ondatachannel = e => {
+      if (e.channel.label === "pos") { e.channel.onmessage = ev => this.onGuestMsg(JSON.parse(ev.data)); return; }
       const dc = this.dc = e.channel;
       dc.onopen = () => {
         dc.send(JSON.stringify({t: "hello", name: NETUI.pseudo() || "Invité"}));
@@ -1577,6 +1579,7 @@ const NET = {
     if (m.t === "welcome") { this.myId = m.id; if (m.v !== APP_VERSION) NETUI.status("Attention : versions différentes (" + m.v + " / " + APP_VERSION + "). Mettez le jeu à jour."); }
     else if (m.t === "lobby") NETUI.status("Connecté. Joueurs invités : " + m.names.join(", ") + ". En attente de l'hôte...");
     else if (m.t === "st") A.applyState(m);
+    else if (m.t === "d") A.applyDice(m);
     else if (m.t === "snd") { SND.play(m.k, m.s); if (A.isLocalTurn()) vibrate(m.k, m.s); }
     else if (m.t === "loop") SND.loop(m.k, m.v);
     else if (m.t === "win") A.showWin(m.name, m.target, m.list);
@@ -1585,6 +1588,10 @@ const NET = {
   },
   // --- envoi
   sendTo(peer, o) { try { if (peer.dc.readyState === "open") peer.dc.send(JSON.stringify(o)); } catch (e) { /* coupé */ } },
+  bcastFast(o) {                                   // canal rapide si ouvert, sinon canal normal
+    const s = JSON.stringify(o);
+    for (const p of this.peers) try { const c = p.fast && p.fast.readyState === "open" ? p.fast : p.dc; if (c.readyState === "open") c.send(s); } catch (e) { /* coupé */ }
+  },
   bcast(o) { const s = JSON.stringify(o); for (const p of this.peers) try { if (p.dc.readyState === "open") p.dc.send(s); } catch (e) { /* coupé */ } },
   send(o) { try { if (this.dc && this.dc.readyState === "open") this.dc.send(JSON.stringify(o)); } catch (e) { /* coupé */ } },
   leave() {
@@ -2165,44 +2172,67 @@ const A = {
     const r = x => Math.round(x * 1000) / 1000;
     return {t: "st", g: this.g, banked: this.banked, rolls: this.rolls, rolling: this.rolling, done: this.done,
             msg: [$("msg").textContent, $("msg").style.color], board: [BW, BD], skin: SKIN, tm: this.tm,
-            dice: this.dice.map(d => [r(d.pos[0]), r(d.pos[1]), r(d.pos[2]), ...d.R.flat().map(r), d.kept ? 1 : 0, d.value])};
+            ts: performance.now(), dice: this.diceWire()};
+  },
+  diceWire() {                                     // position + rotation (quaternion) + gardé + valeur
+    const r = x => Math.round(x * 100) / 100, q4 = x => Math.round(x * 10000) / 10000;
+    return this.dice.map(d => [r(d.pos[0]), r(d.pos[1]), r(d.pos[2]), ...m2q(d.R).map(q4), d.kept ? 1 : 0, d.value]);
   },
   applyState(m) {
     if (m.board[0] !== BW || m.board[1] !== BD) { BW = m.board[0]; BD = m.board[1]; setPlanes(); this.resize(); }
     if (m.skin !== SKIN) { applySkin(m.skin); SND.load(m.skin); }
     const first = !this.g;
     this.g = m.g; this.banked = m.banked; this.rolls = m.rolls; this.rolling = m.rolling; this.done = m.done; this.tm = m.tm;
-    const now = performance.now();
-    if (!this.ibuf || this.dice.length !== m.dice.length) this.ibuf = [];
-    while (this.dice.length < m.dice.length) this.dice.push(new Die());
-    this.dice.length = m.dice.length;
-    const snap = m.dice.map(a => ({p: [a[0], a[1], a[2]], q: m2q([[a[3], a[4], a[5]], [a[6], a[7], a[8]], [a[9], a[10], a[11]]])}));
-    this.ibuf.push({t: now, d: snap});                      // positions lissées dans interp() : affichage à la fréquence de l'écran
-    while (this.ibuf.length > 6) this.ibuf.shift();
-    if (this.ibuf.length === 1) this.interp(now + 1e6);
-    m.dice.forEach((a, k) => { const d = this.dice[k]; d.kept = !!a[12]; d.value = a[13]; d.target = null; d.sleep = true; });
+    this.applyDice(m);
     this.msg(m.msg[0], m.msg[1]);
     if (first || this.page !== "game") { $("netModal").hidden = true; $("modal").hidden = true; this.show("game"); }
     this.refresh(); this.dirty = true;
   },
-  interp(now) {                                    // invité : position entre les deux derniers états reçus (40 ms de retard)
-    const b = this.ibuf; if (!b || !b.length) return;
-    const rt = now - 40;
-    let i = b.length - 1;
-    while (i > 0 && b[i - 1].t > rt) i--;
+  applyDice(m) {                                   // invité : nouvel état des dés, horodaté par l'hôte
+    const now = performance.now(), b = this.ibuf || (this.ibuf = []);
+    if (this.dice.length !== m.dice.length) { b.length = 0; this.play = null; }
+    while (this.dice.length < m.dice.length) this.dice.push(new Die());
+    this.dice.length = m.dice.length;
+    const lag = now - m.ts;                                 // décalage d'horloge + temps de trajet
+    const L = this.lags || (this.lags = []);
+    L.push(lag); if (L.length > 90) L.shift();
+    const off = Math.min(...L), sp = L.map(x => x - off).sort((x, y) => x - y);
+    this.off = off;
+    this.delay = Math.max(60, Math.min(150, sp[Math.floor(sp.length * 0.95)] + 25));   // marge adaptée aux à-coups du réseau
+    if (b.length && m.ts <= b[b.length - 1].ts) {           // arrivé dans le désordre : rangé à sa place, ou ignoré si déjà joué
+      if (this.play != null && m.ts <= this.play) return;
+      if (b.some(e => e.ts === m.ts)) return;
+    }
+    b.push({ts: m.ts, d: m.dice.map(a => ({p: [a[0], a[1], a[2]], q: [a[3], a[4], a[5], a[6]]}))});
+    b.sort((x, y) => x.ts - y.ts);
+    while (b.length > 40) b.shift();
+    if (this.play == null) { this.play = m.ts; this.interp(now, 0); }
+    const last = m.dice;                                     // gardé / valeur : toujours l'état le plus récent
+    last.forEach((a, k) => { const d = this.dice[k]; d.kept = !!a[7]; d.value = a[8]; d.target = null; d.sleep = true; });
+    this.dirty = true;
+  },
+  interp(now, dt) {                                 // invité : rejoue les positions à vitesse réglée, sans jamais sauter
+    const b = this.ibuf; if (!b || !b.length || this.play == null) return;
+    const target = now - this.off - this.delay, lastTs = b[b.length - 1].ts;
+    const rate = 1 + Math.max(-0.4, Math.min(0.6, (target - this.play) / 400));   // rattrape ou ralentit en douceur
+    this.play = Math.min(this.play + dt * rate, lastTs);     // pas de données plus récentes : on attend sur place
+    const t = this.play;
+    let i = b.findIndex(e => e.ts >= t); if (i < 0) i = b.length - 1;
     const B = b[i], A0 = b[Math.max(0, i - 1)];
-    const k = B === A0 || B.t === A0.t ? 1 : Math.max(0, Math.min(1, (rt - A0.t) / (B.t - A0.t)));
+    const k = B === A0 || B.ts === A0.ts ? 1 : Math.max(0, Math.min(1, (t - A0.ts) / (B.ts - A0.ts)));
     this.dice.forEach((d, j) => {
       const a = A0.d[j], c = B.d[j]; if (!a || !c) return;
       d.pos = [a.p[0] + (c.p[0] - a.p[0]) * k, a.p[1] + (c.p[1] - a.p[1]) * k, a.p[2] + (c.p[2] - a.p[2]) * k];
       d.R = q2m(qlerp(a.q, c.q, k));
     });
-    if (rt < b[b.length - 1].t + 20) this.dirty = true;
+    while (b.length > 2 && b[1].ts < t) b.shift();
+    if (t < lastTs) this.dirty = true;
   },
   netTick() {
     if (NET.role !== "host" || !this.g || !this.g.online) return;
     const now = performance.now(), fast = this.rolling || this.dice.some(d => d.target);
-    if (now - NET.lastSend >= (fast ? 16 : 250)) { NET.lastSend = now; NET.bcast(this.snapshot()); }
+    if (now - NET.lastFull >= 250 || !NET.lastFull) { NET.lastFull = NET.lastSend = now; NET.bcast(this.snapshot()); }   // état complet 4 fois/s
+    else if (fast && now - NET.lastSend >= 16) { NET.lastSend = now; NET.bcastFast({t: "d", ts: now, dice: this.diceWire()}); }   // dés seuls 60 fois/s
   },
   timerUI() {
     const t = $("tmr"), tm = this.tm, g = this.g;
@@ -2337,7 +2367,7 @@ const A = {
     this.last = t;
     this.tickGame(el);
     this.netTick();
-    if (NET.role === "guest" && this.page === "game") this.interp(t);
+    if (NET.role === "guest" && this.page === "game") this.interp(t, el * 1000);
     if (this.gl && this.cw) {
       if (this.page === "home") {
         this.home.advance(el);
