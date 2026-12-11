@@ -256,7 +256,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.4.9";
+const APP_VERSION = "1.5.0";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -2538,7 +2538,7 @@ window.addEventListener("DOMContentLoaded", () => A.init());
 // installation comme une appli (page servie en https ou depuis localhost)
 let installEvt = null;
 const INSTALLED = () => ["standalone", "fullscreen", "minimal-ui", "window-controls-overlay"].some(m => matchMedia(`(display-mode: ${m})`).matches)
-  || navigator.standalone === true || new URLSearchParams(location.search).get("o") === "paysage";   // o=paysage : fenêtre du lanceur .exe
+  || navigator.standalone === true || new URLSearchParams(location.search).get("o") === "paysage" || /LinaApp/.test(navigator.userAgent);   // o=paysage : fenêtre du lanceur .exe
 addEventListener("beforeinstallprompt", e => {
   e.preventDefault(); installEvt = e;
   if (INSTALLED()) return;                              // déjà dans l'appli installée : pas de section Installer
