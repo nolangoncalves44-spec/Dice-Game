@@ -124,7 +124,7 @@ main { flex:1; position:relative; min-height:0; }
 #bRoll.off { background:var(--seg); color:var(--txt2); }
 #bBank { flex:1; height:48px; }
 #msg { flex:1; font-weight:800; font-size:15px; text-align:center; }
-#bStop { height:48px; padding:0 16px; }
+nav #bQuit { color:#E0474C; }
 /* portrait : tout en colonne, scores compacts sous le plateau */
 .portrait .gameBody { flex-direction:column; }
 .portrait #side { width:auto; flex:none; max-height:30%; }
@@ -134,7 +134,6 @@ main { flex:1; position:relative; min-height:0; }
 .portrait #log { display:none; }
 .portrait .gameBtns { flex-wrap:wrap; }
 .portrait #msg { order:-1; flex-basis:100%; min-height:18px; }
-.portrait #bStop { padding:0 12px; }
 /* réglages */
 #p-settings { overflow:auto; padding:16px; }
 #p-settings .inner { max-width:640px; margin:0 auto; }
@@ -157,7 +156,7 @@ main { flex:1; position:relative; min-height:0; }
   .landscape #side { grid-area:side; width:auto; min-height:0; } .landscape #side .sectionTitle { display:none; }
   .landscape #side #log { display:none; }
   .landscape .gameBtns { grid-area:btns; display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-  .landscape #bRoll { grid-column:1 / -1; height:44px; } .landscape #bBank, .landscape #bStop { height:40px; }
+  .landscape #bRoll { grid-column:1 / -1; height:44px; } .landscape #bBank { grid-column:1 / -1; height:40px; }
   .landscape #msg { grid-column:1 / -1; order:-1; font-size:13px; min-height:0; } .landscape #msg:empty { display:none; }
   .landscape #tmr { grid-column:1 / -1; height:30px; }
 }
@@ -173,7 +172,7 @@ main { flex:1; position:relative; min-height:0; }
 <div id="app" class="portrait">
   <header>
     <div class="brand">LINA <span>10 000</span></div>
-    <nav><button data-p="home">Accueil</button><button data-p="game">Partie</button><button data-p="settings">Réglages</button></nav>
+    <nav><button data-p="home">Accueil</button><button data-p="game">Partie</button><button data-p="settings">Réglages</button><button id="bQuit" hidden>Quitter</button></nav>
     <div id="clock"></div>
   </header>
   <main>
@@ -207,7 +206,7 @@ main { flex:1; position:relative; min-height:0; }
           <div class="sectionTitle">HISTORIQUE</div><div class="card" id="log"></div></div>
       </div>
       <div class="gameBtns"><button id="bRoll"><div class="fill"></div><span>LANCER</span></button><div id="tmr" hidden></div>
-        <button id="bBank" class="ok">MARQUER</button><div id="msg"></div><button id="bStop" class="rec">Arrêter</button></div>
+        <button id="bBank" class="ok">MARQUER</button><div id="msg"></div></div>
     </section>
     <section id="p-settings" class="page" hidden><div class="inner">
       <div class="sectionTitle">AFFICHAGE</div>
@@ -274,7 +273,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.5.5";
+const APP_VERSION = "1.5.6";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -1905,7 +1904,7 @@ const A = {
     for (let n = 1; n <= 6; n++) outcomes(n);            // tables de l'IA prêtes au lancement
     this.home = new HomeAnim();
     this.buildHome(); this.buildSettings(); this.bindGame(); NETUI.bind();
-    document.querySelectorAll("nav button").forEach(b => b.onclick = () => this.show(b.dataset.p));
+    document.querySelectorAll("nav button[data-p]").forEach(b => b.onclick = () => this.show(b.dataset.p));
     new ResizeObserver(() => this.resize()).observe($("homeBg"));
     new ResizeObserver(() => this.resize()).observe($("stage"));
     addEventListener("resize", () => {                     // Auto : suit la rotation du téléphone
@@ -1967,6 +1966,7 @@ const A = {
     this.page = p;
     document.querySelectorAll(".page").forEach(x => x.hidden = x.id !== "p-" + p);
     document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+    $("bQuit").hidden = !this.g;                             // seulement pendant une partie
     if (p === "home") { $("homeBg").prepend(this.canvas); $("bResume").hidden = !this.g; }
     if (p === "game") { $("stage").appendChild(this.canvas); this.refresh(); }
     this.resize();
@@ -2360,7 +2360,7 @@ const A = {
     b.onpointerup = () => this.releaseCharge();
     b.onpointercancel = () => { this.charging = false; SND.loop("shake", 0); this.drawCharge(); };
     $("bBank").onclick = () => this.bank();
-    $("bStop").onclick = () => this.stopGame();
+    $("bQuit").onclick = () => this.ask("Quitter la partie ?", NET.role ? "Tu quittes la partie en ligne." : "La partie en cours sera perdue.", () => this.stopGame());
     this.canvas.addEventListener("pointerdown", e => {
       if (this.page !== "game") return;
       const r = this.canvas.getBoundingClientRect();
