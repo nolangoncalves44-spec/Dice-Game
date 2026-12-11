@@ -256,7 +256,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.4.4";
+const APP_VERSION = "1.4.5";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -1441,9 +1441,15 @@ const NET = {
     const p = m.payload || {};
     if (m.type === "OFFER" && p.join) {                    // demande d'entrée dans le salon
       if (this.room.pass && p.ph !== passHash(this.room.pass, this.room.code)) return this.sig.send("ANSWER", m.src, {err: "pass"});
-      if (A.g) return this.sig.send("ANSWER", m.src, {err: "started"});
-      const local = 1 + NETUI.ais.length, online = this.peers.filter(q => q.open).length;
-      if (local + online >= 6) return this.sig.send("ANSWER", m.src, {err: "full"});
+      const nm = String(p.name || "").trim().slice(0, 20).toLowerCase();
+      const same = x => String(x).toLowerCase() === nm;
+      if (same(NETUI.pseudo()) || (!A.g && this.peers.some(q => q.open && same(q.name)))) return this.sig.send("ANSWER", m.src, {err: "name"});
+      if (A.g) {                                           // en pleine partie : seulement pour reprendre sa place
+        if (!A.g.players.some(q => q.owner !== "host" && (q.left || !q.ia) && same(q.name))) return this.sig.send("ANSWER", m.src, {err: "started"});
+      } else {
+        const local = 1 + NETUI.ais.length, online = this.peers.filter(q => q.open).length;
+        if (local + online >= 6) return this.sig.send("ANSWER", m.src, {err: "full"});
+      }
       const inv = await this.hostInvite(true);
       inv.peer.sigId = m.src;
       this.sig.send("OFFER", m.src, {sdp: inv.desc});
@@ -1464,7 +1470,7 @@ const NET = {
       const p = m.payload || {};
       if (m.type === "ANSWER" && p.err) {
         found = true;
-        NETUI.status({pass: "Mot de passe incorrect.", full: "Salon complet (6 joueurs).", started: "La partie a déjà commencé."}[p.err] || "Refusé.");
+        NETUI.status({pass: "Mot de passe incorrect.", full: "Salon complet (6 joueurs).", started: "La partie a déjà commencé.", name: "Ce pseudo est déjà pris."}[p.err] || "Refusé.");
         this.leave();
       } else if (m.type === "OFFER" && p.sdp) {
         found = true;
@@ -1501,14 +1507,27 @@ const NET = {
     const g = A.g;
     if (g && this.role === "host") {                       // une IA reprend sa place
       for (const p of g.players) if (p.owner === peer.id) {
-        p.ia = true; p.owner = "ai"; g.log.push([p.name + " : déconnecté, l'IA le remplace", "#E5B93A"]);
+        p.ia = true; p.owner = "ai"; p.left = true; g.log.push([p.name + " : déconnecté, l'IA le remplace", "#E5B93A"]);
       }
       A.refresh(); A.afterTurnChange();
     }
     NETUI.render();
   },
   onHostMsg(peer, m) {
-    if (m.t === "hello") { peer.name = (m.name || "Invité").slice(0, 20); NETUI.render(); this.lobby(); return; }
+    if (m.t === "hello") {
+      peer.name = (m.name || "Invité").slice(0, 20);
+      const g0 = A.g;
+      if (g0) {                                            // retour d'un joueur parti : il reprend sa place
+        const old = this.peers.find(q => q !== peer && q.name.toLowerCase() === peer.name.toLowerCase());
+        if (old) { try { old.pc.close(); } catch (e) { /* déjà fermé */ } this.peerLost(old); }   // l'ancienne connexion n'était pas encore tombée
+        const p = g0.players.find(q => q.left && q.name.toLowerCase() === peer.name.toLowerCase());
+        if (!p) { this.sendTo(peer, {t: "refuse"}); return; }
+        p.ia = false; p.owner = peer.id; delete p.left;
+        g0.log.push([p.name + " est revenu", "#3FB27F"]);
+        A.playerBack(p); NET.lastSend = 0;
+      }
+      NETUI.render(); this.lobby(); return;
+    }
     const g = A.g;
     if (!g || g.players[g.cur].owner !== peer.id || g.players[g.cur].ia) return;   // ce n'est pas son tour
     if (m.t === "roll") A.roll(Math.max(0.1, Math.min(1, +m.f || 0.5)));
@@ -1554,6 +1573,7 @@ const NET = {
     else if (m.t === "snd") { SND.play(m.k, m.s); if (A.isLocalTurn()) vibrate(m.k, m.s); }
     else if (m.t === "loop") SND.loop(m.k, m.v);
     else if (m.t === "win") A.showWin(m.name, m.target, m.list);
+    else if (m.t === "refuse") { this.leave(); A.info("La partie a déjà commencé.", "Seuls les joueurs partis peuvent revenir, avec le même pseudo."); }
     else if (m.t === "end") { this.leave(); A.g = null; A.dice = []; SND.stopAll(); A.show("home"); A.info("L'hôte a arrêté la partie."); }
   },
   // --- envoi
@@ -1643,7 +1663,7 @@ const NETUI = {
       try { await NET.hostAccept(this.inv.peer, $("netAnswerIn").value); this.inv = null; this.status("Connexion en cours..."); }
       catch (e) { this.status("Code réponse invalide."); }
     };
-    $("netStart").onclick = () => { NET.closeSig(); $("netModal").hidden = true; A.startGame(true); };
+    $("netStart").onclick = () => { $("netModal").hidden = true; A.startGame(true); };   // le salon reste ouvert pour les retours
     const savePseudo = el => { A.s.pseudo = el.value.trim().slice(0, 20); A.save(); this.render(); };
     $("netNameH").oninput = () => savePseudo($("netNameH"));
     $("netNameG").oninput = () => savePseudo($("netNameG"));
@@ -1991,6 +2011,14 @@ const A = {
   },
   timed() { const g = this.g; return !!g && g.online && NET.role === "host" && !g.players[g.cur].ia; },
   activity() { if (this.tm && this.tm.ph === "pick") this.tm.left = PICK_TIME; },
+  playerBack(p) {                                  // un joueur revenu reprend la main sur l'IA
+    const g = this.g;
+    if (g.players[g.cur] === p && !this.done) {
+      this.aiGen = null; this.msg("");
+      if (!this.rolling) this.tm = this.dice.length ? {ph: "pick", left: PICK_TIME} : {ph: "roll", left: ROLL_TIME};
+    }
+    this.refresh();
+  },
   afterTurnChange() {                              // un joueur déconnecté vient d'être remplacé par l'IA
     if (!this.isAI() || this.rolling || this.done || this.aiGen) return;
     this.tm = null;
@@ -2135,21 +2163,37 @@ const A = {
     if (m.skin !== SKIN) { applySkin(m.skin); SND.load(m.skin); }
     const first = !this.g;
     this.g = m.g; this.banked = m.banked; this.rolls = m.rolls; this.rolling = m.rolling; this.done = m.done; this.tm = m.tm;
+    const now = performance.now();
+    if (!this.ibuf || this.dice.length !== m.dice.length) this.ibuf = [];
     while (this.dice.length < m.dice.length) this.dice.push(new Die());
     this.dice.length = m.dice.length;
-    m.dice.forEach((a, k) => {
-      const d = this.dice[k];
-      d.pos = [a[0], a[1], a[2]]; d.R = [[a[3], a[4], a[5]], [a[6], a[7], a[8]], [a[9], a[10], a[11]]];
-      d.kept = !!a[12]; d.value = a[13]; d.target = null; d.sleep = true;
-    });
+    const snap = m.dice.map(a => ({p: [a[0], a[1], a[2]], q: m2q([[a[3], a[4], a[5]], [a[6], a[7], a[8]], [a[9], a[10], a[11]]])}));
+    this.ibuf.push({t: now, d: snap});                      // positions lissées dans interp() : affichage à la fréquence de l'écran
+    while (this.ibuf.length > 6) this.ibuf.shift();
+    if (this.ibuf.length === 1) this.interp(now + 1e6);
+    m.dice.forEach((a, k) => { const d = this.dice[k]; d.kept = !!a[12]; d.value = a[13]; d.target = null; d.sleep = true; });
     this.msg(m.msg[0], m.msg[1]);
     if (first || this.page !== "game") { $("netModal").hidden = true; $("modal").hidden = true; this.show("game"); }
     this.refresh(); this.dirty = true;
   },
+  interp(now) {                                    // invité : position entre les deux derniers états reçus (40 ms de retard)
+    const b = this.ibuf; if (!b || !b.length) return;
+    const rt = now - 40;
+    let i = b.length - 1;
+    while (i > 0 && b[i - 1].t > rt) i--;
+    const B = b[i], A0 = b[Math.max(0, i - 1)];
+    const k = B === A0 || B.t === A0.t ? 1 : Math.max(0, Math.min(1, (rt - A0.t) / (B.t - A0.t)));
+    this.dice.forEach((d, j) => {
+      const a = A0.d[j], c = B.d[j]; if (!a || !c) return;
+      d.pos = [a.p[0] + (c.p[0] - a.p[0]) * k, a.p[1] + (c.p[1] - a.p[1]) * k, a.p[2] + (c.p[2] - a.p[2]) * k];
+      d.R = q2m(qlerp(a.q, c.q, k));
+    });
+    if (rt < b[b.length - 1].t + 20) this.dirty = true;
+  },
   netTick() {
     if (NET.role !== "host" || !this.g || !this.g.online) return;
     const now = performance.now(), fast = this.rolling || this.dice.some(d => d.target);
-    if (now - NET.lastSend >= (fast ? 33 : 250)) { NET.lastSend = now; NET.bcast(this.snapshot()); }
+    if (now - NET.lastSend >= (fast ? 16 : 250)) { NET.lastSend = now; NET.bcast(this.snapshot()); }
   },
   timerUI() {
     const t = $("tmr"), tm = this.tm, g = this.g;
@@ -2277,6 +2321,7 @@ const A = {
     this.last = t;
     this.tickGame(el);
     this.netTick();
+    if (NET.role === "guest" && this.page === "game") this.interp(t);
     if (this.gl && this.cw) {
       if (this.page === "home") {
         this.home.advance(el);
@@ -2292,6 +2337,25 @@ const A = {
     requestAnimationFrame(x => this.frame(x));
   },
 };
+function m2q(R) {                                  // matrice de rotation -> quaternion [w, x, y, z]
+  const t = R[0][0] + R[1][1] + R[2][2];
+  let q;
+  if (t > 0) { const s = Math.sqrt(t + 1) * 2; q = [s / 4, (R[2][1] - R[1][2]) / s, (R[0][2] - R[2][0]) / s, (R[1][0] - R[0][1]) / s]; }
+  else if (R[0][0] > R[1][1] && R[0][0] > R[2][2]) { const s = Math.sqrt(1 + R[0][0] - R[1][1] - R[2][2]) * 2; q = [(R[2][1] - R[1][2]) / s, s / 4, (R[0][1] + R[1][0]) / s, (R[0][2] + R[2][0]) / s]; }
+  else if (R[1][1] > R[2][2]) { const s = Math.sqrt(1 + R[1][1] - R[0][0] - R[2][2]) * 2; q = [(R[0][2] - R[2][0]) / s, (R[0][1] + R[1][0]) / s, s / 4, (R[1][2] + R[2][1]) / s]; }
+  else { const s = Math.sqrt(1 + R[2][2] - R[0][0] - R[1][1]) * 2; q = [(R[1][0] - R[0][1]) / s, (R[0][2] + R[2][0]) / s, (R[1][2] + R[2][1]) / s, s / 4]; }
+  return q;
+}
+function qlerp(a, b, k) {                          // interpolation normalisée (le plus court chemin)
+  const sg = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
+  const q = a.map((v, i) => v + (sg * b[i] - v) * k), l = Math.hypot(...q) || 1;
+  return q.map(v => v / l);
+}
+function q2m([w, x, y, z]) {
+  return [[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+          [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+          [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]];
+}
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 window.addEventListener("DOMContentLoaded", () => A.init());
 // installation comme une appli (page servie en https ou depuis localhost)
