@@ -256,7 +256,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.4.8";
+const APP_VERSION = "1.4.9";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -981,7 +981,16 @@ function noise(p, w, h, base, n, seed, ln = [1.5, 5], alpha = 0.35, mul = [0.75,
   }
 }
 const TEXDEF = {
-  felt: () => canvasTex(512, 512, (p, w, h) => { p.fillStyle = rgb([34, 116, 76]); p.fillRect(0, 0, w, h); noise(p, w, h, [34, 116, 76], 14000, 3); }),
+  felt: () => canvasTex(1024, 1024, (p, w, h) => {     // feutre calme : fibres très fines et peu contrastées
+    const base = [34, 116, 76], rnd = seeded(31);
+    p.fillStyle = rgb(base); p.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) {                         // légères variations de teinte sur de grandes zones
+      const x = rnd() * w, y = rnd() * h, r = 120 + rnd() * 260, gr = p.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, rgb(base, rnd() < 0.5 ? 0.96 : 1.04, 0.35)); gr.addColorStop(1, rgb(base, 1, 0));
+      for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) { p.save(); p.translate(dx, dy); p.fillStyle = gr; p.fillRect(x - r, y - r, 2 * r, 2 * r); p.restore(); }
+    }
+    noise(p, w, h, base, 60000, 3, [0.8, 2.2], 0.09, [0.94, 0.97, 1.03, 1.06]);
+  }),
   wood: () => canvasTex(512, 512, (p, w, h) => { p.fillStyle = rgb([122, 78, 44]); p.fillRect(0, 0, w, h); grain(p, w, h, [122, 78, 44], 26, 11, 0.03, 2.5, 0.47, 2.4); }),
   walnut: () => canvasTex(512, 512, (p, w, h) => { p.fillStyle = rgb([92, 56, 30]); p.fillRect(0, 0, w, h); grain(p, w, h, [92, 56, 30], 26, 12, 0.03, 2.5, 0.47, 2.4); }),
   velvet: () => canvasTex(256, 256, (p, w, h) => { p.fillStyle = rgb([110, 10, 20]); p.fillRect(0, 0, w, h); noise(p, w, h, [110, 10, 20], 5000, 4, [0.8, 2], 0.43, [0.7, 0.8, 1.3, 1.45]); }),
@@ -1091,7 +1100,7 @@ class Renderer {
     const box = (c, s, tex, sc, o = {}) => L.push(Object.assign({mesh: this.cube, part: "all", R: ID3, p: c, s, tex,
       uvMode: 1, texScale: sc, rough: 0.55, metal: 0, cast: true}, o));
     box([BW / 2, BD / 2, -40.5], [5000, 5000, 80], "oak", [1 / 520, 1 / 520], {rough: 0.6, cast: false});
-    box([BW / 2, BD / 2, -1], [BW, BD, 2], "felt", [1 / 300, 1 / 300], {rough: 1, cast: false});
+    box([BW / 2, BD / 2, -1], [BW, BD, 2], "felt", [1 / 450, 1 / 450], {rough: 1, cast: false});
     for (const [x0, x1, y0, y1] of [[-T, BW + T, BD, BD + T], [-T, BW + T, -T, 0], [-T, 0, 0, BD], [BW, BW + T, 0, BD]])
       box([(x0 + x1) / 2, (y0 + y1) / 2, Hh / 2], [x1 - x0, y1 - y0, Hh], "wood", [1 / 320, 1 / 320]);
     if (tray) {
@@ -1612,15 +1621,29 @@ const NET = {
   },
 };
 
-// vibrations réalistes pour celui qui lance (Android ; l'iPhone ne permet pas la vibration depuis une page web)
-let lastVib = 0;
+// vibrations réalistes pour celui qui lance. Dans l'appli Android : force réglable (LinaAndroid).
+// Sur le web : marche/arrêt seulement, la force est simulée par la durée de l'impulsion. (iPhone : rien.)
+const HAPTIC = {                                         // [durée min, durée max] en ms (web) ; [force min, force max] sur 255 (Android)
+  web: {felt: [3, 8], dice: [5, 10], wall: [10, 22], place: [6, 9], shake: [10, 18]},
+  amp: {felt: [25, 90], dice: [60, 150], wall: [110, 255], place: [70, 110], shake: [80, 170]},
+  ms:  {felt: 9, dice: 7, wall: 16, place: 10, shake: 12},
+};
+let vibBusy = 0, vibAmp = 0;
 function vibrate(kind, strength) {
+  const s = Math.max(0, Math.min(1, strength)), now = performance.now();
+  const nat = window.LinaAndroid && LinaAndroid.haptic;
+  const A0 = HAPTIC.amp[kind] || HAPTIC.amp.dice, W = HAPTIC.web[kind] || HAPTIC.web.dice;
+  const amp = Math.round(A0[0] + (A0[1] - A0[0]) * s);
+  if (now < vibBusy && amp <= vibAmp) return;             // choc plus faible pendant une vibration : regroupé
+  if (nat) {
+    const ms = HAPTIC.ms[kind] || 8;
+    try { LinaAndroid.haptic(ms, amp); } catch (e) { /* appli ancienne */ }
+    vibBusy = now + ms; vibAmp = amp; return;
+  }
   if (!navigator.vibrate) return;
-  const now = performance.now();
-  if (now - lastVib < 35) return;
-  lastVib = now;
-  const base = {dice: 12, wall: 28, felt: 18, place: 10, shake: 14}[kind] || 12;
-  navigator.vibrate(Math.round(base * (0.5 + Math.min(1, strength))));
+  const ms = Math.round(W[0] + (W[1] - W[0]) * s);
+  navigator.vibrate(ms);
+  vibBusy = now + ms; vibAmp = amp;
 }
 
 // ---------------------------------------------------------------- fenêtre « Jouer en ligne »
@@ -2353,7 +2376,10 @@ const A = {
   tickGame(el) {
     if (this.charging) {
       this.charge = Math.min(1, this.charge + el / 0.9); this.drawCharge(); SND.loop("shake", 0.45 + 0.45 * this.charge);
-      if (Math.random() < el * 9) vibrate("shake", 0.3 + 0.7 * this.charge);   // dés qui s'entrechoquent dans la main
+      if (Math.random() < el * (6 + 10 * this.charge)) {   // un « clac » dans le gobelet : son et vibration au même instant
+        const s = 0.35 + 0.65 * this.charge * unif(0.7, 1);
+        vibrate("shake", s); SND.play("dice", s * 0.35);
+      }
     }
     if (this.page !== "game" || !this.g) SND.stopAll();
     if (!this.g) return;
