@@ -88,6 +88,18 @@ main { flex:1; position:relative; min-height:0; }
 .lrow { padding:7px 14px; border-bottom:1px solid var(--line); font-size:12px; } .lrow:last-child { border-bottom:none; }
 .gameBtns { display:flex; gap:8px; align-items:center; }
 #bRoll { position:relative; flex:2; height:48px; background:var(--pet); color:#fff; border-radius:8px; font-weight:700; font-size:14px; overflow:hidden; touch-action:none; user-select:none; }
+#tmr { min-width:52px; height:48px; display:flex; align-items:center; justify-content:center; border-radius:8px; background:var(--seg); font-weight:800; font-size:15px; }
+#tmr[hidden] { display:none; }
+#tmr.low { color:#E0474C; }
+.nmodal { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:9; padding:12px; }
+.nmodal[hidden] { display:none; }
+.nmodal .card { width:min(520px, 100%); max-height:100%; overflow:auto; padding:16px 18px; }
+.nhead { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; font-size:16px; }
+.nstep { margin-top:12px; } .nstep b { display:block; font-size:14px; }
+.nstep textarea { width:100%; margin-top:6px; font:12px monospace; color:var(--txt); background:var(--seg); border:1px solid var(--line); border-radius:8px; padding:8px; resize:none; }
+.nbtns { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+.nlist div { padding:6px 10px; background:var(--seg); border-radius:8px; margin-bottom:4px; font-weight:700; }
+.nstatus { margin-top:12px; font-weight:700; color:var(--pett); min-height:18px; }
 #bRoll .fill { position:absolute; left:0; top:0; bottom:0; width:0; background:rgba(0,0,0,.35); }
 #bRoll span { position:relative; }
 #bRoll.off { background:var(--seg); color:var(--txt2); }
@@ -144,6 +156,9 @@ main { flex:1; position:relative; min-height:0; }
           <div class="row"><div class="t"><b>Lancers max par tour</b><div class="muted">0 = illimité.</div></div><input id="iRolls" type="number" min="0"></div>
         </div>
         <div class="btns"><button id="bPlay" class="primary">Jouer</button><button id="bResume" class="seg">Reprendre la partie</button></div>
+        <div class="sectionTitle">JOUER EN LIGNE</div>
+        <div class="card"><div class="row"><div class="t"><b>Chacun sur son téléphone</b><div class="muted">Connexion directe entre appareils, sans serveur. Les joueurs ci-dessus jouent sur ton appareil.</div></div>
+          <button id="bHost" class="seg">Créer</button><button id="bJoin" class="seg">Rejoindre</button></div></div>
       </div></div>
     </section>
     <section id="p-game" class="page" hidden>
@@ -153,7 +168,7 @@ main { flex:1; position:relative; min-height:0; }
         <div id="side"><div class="sectionTitle">JOUEURS</div><div class="card" id="scores"></div>
           <div class="sectionTitle">HISTORIQUE</div><div class="card" id="log"></div></div>
       </div>
-      <div class="gameBtns"><button id="bRoll"><div class="fill"></div><span>LANCER</span></button>
+      <div class="gameBtns"><button id="bRoll"><div class="fill"></div><span>LANCER</span></button><div id="tmr" hidden></div>
         <button id="bBank" class="ok">MARQUER</button><div id="msg"></div><button id="bStop" class="rec">Arrêter</button></div>
     </section>
     <section id="p-settings" class="page" hidden><div class="inner">
@@ -181,12 +196,34 @@ main { flex:1; position:relative; min-height:0; }
     </div></section>
     <div id="nogl" hidden><div class="card" style="padding:24px">La 3D (WebGL 2) n'est pas disponible dans ce navigateur.</div></div>
   </main>
+  <div id="netModal" class="nmodal" hidden><div class="card">
+    <div class="nhead"><b id="netTitle">Partie en ligne</b><button id="netClose" class="seg">Fermer</button></div>
+    <div id="netHost" hidden>
+      <div class="muted" style="margin-bottom:6px">Joueurs connectés</div><div id="netList" class="nlist"></div>
+      <div class="nstep"><b>1. Invitation</b><div class="muted">Envoie ce lien au joueur (WhatsApp, SMS...).</div>
+        <textarea id="netOffer" readonly rows="3" placeholder="Touche « Nouvelle invitation »"></textarea>
+        <div class="nbtns"><button id="netNewInv" class="seg">Nouvelle invitation</button><button id="netShareOffer" class="seg">Partager</button><button id="netCopyOffer" class="seg">Copier</button></div></div>
+      <div class="nstep"><b>2. Code réponse de l'invité</b><div class="muted">Colle ici le code qu'il te renvoie.</div>
+        <textarea id="netAnswerIn" rows="3"></textarea>
+        <div class="nbtns"><button id="netPasteAnswer" class="seg">Coller</button><button id="netAccept" class="primary" style="padding:7px 14px">Valider</button></div></div>
+      <div class="nbtns" style="margin-top:12px"><button id="netStart" class="primary">Lancer la partie</button></div>
+    </div>
+    <div id="netGuest" hidden>
+      <div class="nstep"><b>1. Lien ou code de l'hôte</b>
+        <textarea id="netOfferIn" rows="3"></textarea>
+        <div class="nbtns"><button id="netPasteOffer" class="seg">Coller</button><button id="netJoinGo" class="primary" style="padding:7px 14px">Valider</button></div></div>
+      <div class="nstep" id="netAnsStep" hidden><b>2. Ton code réponse</b><div class="muted">Renvoie-le à l'hôte.</div>
+        <textarea id="netAnswer" readonly rows="3"></textarea>
+        <div class="nbtns"><button id="netShareAnswer" class="seg">Partager</button><button id="netCopyAnswer" class="seg">Copier</button></div></div>
+    </div>
+    <div id="netStatus" class="nstatus"></div>
+  </div></div>
   <div id="modal" hidden><div class="card"><h2>Victoire !</h2><div id="winTxt" style="font-weight:700;font-size:15px"></div>
     <div id="winList"></div><button id="winOk" class="primary">Nouvelle partie</button></div></div>
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.3.0";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -1200,6 +1237,8 @@ const SND = {
     }
   },
   play(kind, strength) {
+    if (NET.role === "host" && A.g && A.g.online) NET.bcast({t: "snd", k: kind, s: strength});
+    if (A.g && NET.role !== "guest" && A.isLocalTurn()) vibrate(kind, strength);
     if (!this.ctx || !this.bank[kind] || strength <= 0.01 || A.s.muet) return;
     const v = Math.min(1, strength) ** 0.8 * ((MAT_GAIN[kind] || {})[this.skin] ?? 1);
     if (v <= 0.005) return;
@@ -1231,7 +1270,209 @@ const SND = {
     }
     let roll = 0;
     for (const d of dice) if (!d.kept && !d.sleep && d.floor) roll += Math.hypot(d.v[0], d.v[1]);
-    this.loop("roll", Math.min(1, roll / 2200) * 0.6);
+    const rv = Math.round(Math.min(1, roll / 2200) * 0.6 * 20) / 20;
+    this.loop("roll", rv);
+    if (NET.role === "host" && A.g && A.g.online && rv !== NET.lastLoop) { NET.lastLoop = rv; NET.bcast({t: "loop", k: "roll", v: rv}); }
+  },
+};
+
+// ---------------------------------------------------------------- multijoueur en ligne (WebRTC, d'appareil à appareil)
+// Pas de serveur de jeu : l'hôte fait tourner la physique, les règles et l'IA ; les invités envoient leurs actions
+// et reçoivent l'état des dés. Le serveur STUN public sert seulement à trouver le chemin entre les deux appareils.
+const ICE = [{urls: "stun:stun.l.google.com:19302"}];
+const ROLL_TIME = 60, PICK_TIME = 120, WARN_TIME = 20;     // minuteurs d'inactivité (secondes), en ligne seulement
+
+const NET = {
+  role: null, myId: "host", peers: [], pc: null, dc: null, seq: 0, lastSend: 0, lastLoop: -1,
+
+  async pack(desc) {
+    const raw = new TextEncoder().encode(JSON.stringify({t: desc.type, s: desc.sdp}));
+    const cs = new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    const buf = new Uint8Array(await new Response(cs).arrayBuffer());
+    let bin = ""; for (const b of buf) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  },
+  async unpack(code) {
+    code = code.trim();
+    const m = code.match(/#j=([A-Za-z0-9_-]+)/);
+    if (m) code = m[1];
+    code = code.replace(/[^A-Za-z0-9_-]/g, "").replace(/-/g, "+").replace(/_/g, "/");
+    while (code.length % 4) code += "=";
+    const bin = atob(code), buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    const ds = new Blob([buf]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    const o = JSON.parse(await new Response(ds).text());
+    return {type: o.t, sdp: o.s};
+  },
+  waitIce(pc) {
+    return new Promise(res => {
+      if (pc.iceGatheringState === "complete") return res();
+      const t = setTimeout(res, 3000);
+      pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); } });
+    });
+  },
+  // --- hôte
+  async hostInvite() {
+    const id = "p" + (++this.seq) + Math.random().toString(36).slice(2, 6);
+    const pc = new RTCPeerConnection({iceServers: ICE});
+    const dc = pc.createDataChannel("jeu", {ordered: true});
+    const peer = {id, pc, dc, name: "Invité", open: false};
+    this.peers.push(peer);
+    dc.onopen = () => { peer.open = true; this.sendTo(peer, {t: "welcome", id, v: APP_VERSION}); NETUI.render(); };
+    dc.onmessage = e => this.onHostMsg(peer, JSON.parse(e.data));
+    dc.onclose = () => this.peerLost(peer);
+    pc.onconnectionstatechange = () => { if (["failed", "closed"].includes(pc.connectionState)) this.peerLost(peer); };
+    await pc.setLocalDescription(await pc.createOffer());
+    await this.waitIce(pc);
+    return {peer, code: await this.pack(pc.localDescription)};
+  },
+  async hostAccept(peer, code) { await peer.pc.setRemoteDescription(await this.unpack(code)); },
+  peerLost(peer) {
+    if (peer.lost) return;
+    peer.lost = true; peer.open = false;
+    this.peers = this.peers.filter(p => p !== peer);
+    const g = A.g;
+    if (g && this.role === "host") {                       // une IA reprend sa place
+      for (const p of g.players) if (p.owner === peer.id) {
+        p.ia = true; p.owner = "ai"; g.log.push([p.name + " : déconnecté, l'IA le remplace", "#E5B93A"]);
+      }
+      A.refresh(); A.afterTurnChange();
+    }
+    NETUI.render();
+  },
+  onHostMsg(peer, m) {
+    if (m.t === "hello") { peer.name = (m.name || "Invité").slice(0, 20); NETUI.render(); this.lobby(); return; }
+    const g = A.g;
+    if (!g || g.players[g.cur].owner !== peer.id || g.players[g.cur].ia) return;   // ce n'est pas son tour
+    if (m.t === "roll") A.roll(Math.max(0.1, Math.min(1, +m.f || 0.5)));
+    else if (m.t === "click") A.clickDie(m.i | 0);
+    else if (m.t === "bank") A.bank(true);
+    A.activity();
+  },
+  lobby() { this.bcast({t: "lobby", names: this.peers.filter(p => p.open).map(p => p.name)}); },
+  // --- invité
+  async guestJoin(code) {
+    this.leave();
+    this.role = "guest";
+    const pc = this.pc = new RTCPeerConnection({iceServers: ICE});
+    pc.ondatachannel = e => {
+      const dc = this.dc = e.channel;
+      dc.onopen = () => { dc.send(JSON.stringify({t: "hello", name: (A.s.players[0] || {}).name || "Invité"})); NETUI.status("Connecté. En attente du lancement par l'hôte..."); };
+      dc.onmessage = ev => this.onGuestMsg(JSON.parse(ev.data));
+      dc.onclose = () => this.hostLost();
+    };
+    pc.onconnectionstatechange = () => { if (["failed", "closed"].includes(pc.connectionState)) this.hostLost(); };
+    await pc.setRemoteDescription(await this.unpack(code));
+    await pc.setLocalDescription(await pc.createAnswer());
+    await this.waitIce(pc);
+    return this.pack(pc.localDescription);
+  },
+  hostLost() {
+    if (this.role !== "guest") return;
+    this.leave();
+    if (A.g) { A.g = null; A.dice = []; A.show("home"); }
+    alert("Connexion avec l'hôte perdue.");
+  },
+  onGuestMsg(m) {
+    if (m.t === "welcome") { this.myId = m.id; if (m.v !== APP_VERSION) NETUI.status("Attention : versions différentes (" + m.v + " / " + APP_VERSION + "). Mettez le jeu à jour."); }
+    else if (m.t === "lobby") NETUI.status("Connecté. Joueurs invités : " + m.names.join(", ") + ". En attente de l'hôte...");
+    else if (m.t === "st") A.applyState(m);
+    else if (m.t === "snd") { SND.play(m.k, m.s); if (A.isLocalTurn()) vibrate(m.k, m.s); }
+    else if (m.t === "loop") SND.loop(m.k, m.v);
+    else if (m.t === "win") A.showWin(m.name, m.target, m.list);
+    else if (m.t === "end") { this.leave(); A.g = null; A.dice = []; SND.stopAll(); A.show("home"); alert("L'hôte a arrêté la partie."); }
+  },
+  // --- envoi
+  sendTo(peer, o) { try { if (peer.dc.readyState === "open") peer.dc.send(JSON.stringify(o)); } catch (e) { /* coupé */ } },
+  bcast(o) { const s = JSON.stringify(o); for (const p of this.peers) try { if (p.dc.readyState === "open") p.dc.send(s); } catch (e) { /* coupé */ } },
+  send(o) { try { if (this.dc && this.dc.readyState === "open") this.dc.send(JSON.stringify(o)); } catch (e) { /* coupé */ } },
+  leave() {
+    for (const p of this.peers) { p.lost = true; try { p.pc.close(); } catch (e) { /* déjà fermé */ } }
+    this.peers = [];
+    if (this.pc) { try { this.pc.close(); } catch (e) { /* déjà fermé */ } }
+    this.pc = this.dc = null; this.role = null; this.myId = "host";
+  },
+};
+
+// vibrations réalistes pour celui qui lance (Android ; l'iPhone ne permet pas la vibration depuis une page web)
+let lastVib = 0;
+function vibrate(kind, strength) {
+  if (!navigator.vibrate) return;
+  const now = performance.now();
+  if (now - lastVib < 35) return;
+  lastVib = now;
+  const base = {dice: 12, wall: 28, felt: 18, place: 10, shake: 14}[kind] || 12;
+  navigator.vibrate(Math.round(base * (0.5 + Math.min(1, strength))));
+}
+
+// ---------------------------------------------------------------- fenêtre « Jouer en ligne »
+const NETUI = {
+  inv: null,
+  open(mode) {
+    $("netModal").hidden = false;
+    $("netHost").hidden = mode !== "host"; $("netGuest").hidden = mode !== "guest";
+    $("netTitle").textContent = mode === "host" ? "Créer une partie en ligne" : "Rejoindre une partie";
+    if (mode === "host") { if (NET.role !== "host") { NET.leave(); NET.role = "host"; } this.render(); }
+    else { $("netAnsStep").hidden = true; this.status(""); }
+  },
+  status(t) { $("netStatus").textContent = t; },
+  render() {
+    if (NET.role !== "host") return;
+    const open = NET.peers.filter(p => p.open);
+    $("netList").innerHTML = open.length ? open.map(p => `<div>${esc(p.name)}</div>`).join("") : `<div class="muted" style="font-weight:500">Personne pour l'instant</div>`;
+    $("netStart").disabled = !open.length || !!A.g;
+  },
+  link(code) {                                     // fichier ouvert depuis le disque : pas d'adresse partageable, juste le code
+    if (!location.protocol.startsWith("http")) return code;
+    return location.origin + location.pathname.replace(/index\.html$/, "") + "#j=" + code;
+  },
+  async share(text, title) {
+    if (navigator.share) { try { await navigator.share({title, text}); return; } catch (e) { /* annulé */ } }
+    this.copy(text);
+  },
+  async copy(text) {
+    try { await navigator.clipboard.writeText(text); this.status("Copié."); }
+    catch (e) { this.status("Copie impossible : sélectionne le texte à la main."); }
+  },
+  async paste(el) { try { el.value = await navigator.clipboard.readText(); } catch (e) { el.focus(); this.status("Colle le texte à la main (appui long)."); } },
+  bind() {
+    $("bHost").onclick = () => this.open("host");
+    $("bJoin").onclick = () => this.open("guest");
+    $("netClose").onclick = () => { $("netModal").hidden = true; };
+    $("netNewInv").onclick = async () => {
+      this.status("Préparation de l'invitation...");
+      try {
+        this.inv = await NET.hostInvite();
+        $("netOffer").value = this.link(this.inv.code);
+        $("netAnswerIn").value = "";
+        this.status("Envoie le lien, puis colle le code réponse.");
+      } catch (e) { this.status("Erreur : " + e.message); }
+    };
+    $("netShareOffer").onclick = () => $("netOffer").value && this.share("Rejoins ma partie de LINA 10 000 : " + $("netOffer").value, "LINA 10 000");
+    $("netCopyOffer").onclick = () => $("netOffer").value && this.copy($("netOffer").value);
+    $("netPasteAnswer").onclick = () => this.paste($("netAnswerIn"));
+    $("netAccept").onclick = async () => {
+      if (!this.inv) return this.status("Crée d'abord une invitation.");
+      try { await NET.hostAccept(this.inv.peer, $("netAnswerIn").value); this.inv = null; this.status("Connexion en cours..."); }
+      catch (e) { this.status("Code réponse invalide."); }
+    };
+    $("netStart").onclick = () => { $("netModal").hidden = true; A.startGame(true); };
+    $("netPasteOffer").onclick = () => this.paste($("netOfferIn"));
+    $("netJoinGo").onclick = async () => {
+      this.status("Préparation de la réponse...");
+      try {
+        const ans = await NET.guestJoin($("netOfferIn").value);
+        $("netAnswer").value = ans; $("netAnsStep").hidden = false;
+        this.status("Renvoie ce code à l'hôte, puis attends.");
+      } catch (e) { this.status("Lien ou code invalide."); }
+    };
+    $("netShareAnswer").onclick = () => this.share("Code réponse LINA 10 000 : " + $("netAnswer").value, "LINA 10 000");
+    $("netCopyAnswer").onclick = () => this.copy($("netAnswer").value);
+    const m = location.hash.match(/#j=([A-Za-z0-9_-]+)/);            // ouvert depuis un lien d'invitation
+    if (m) {
+      history.replaceState(null, "", location.pathname);
+      this.open("guest"); $("netOfferIn").value = m[1]; $("netJoinGo").click();
+    }
   },
 };
 
@@ -1366,7 +1607,7 @@ const A = {
     catch (e) { $("nogl").hidden = false; console.error(e); }
     for (let n = 1; n <= 6; n++) outcomes(n);            // tables de l'IA prêtes au lancement
     this.home = new HomeAnim();
-    this.buildHome(); this.buildSettings(); this.bindGame();
+    this.buildHome(); this.buildSettings(); this.bindGame(); NETUI.bind();
     document.querySelectorAll("nav button").forEach(b => b.onclick = () => this.show(b.dataset.p));
     new ResizeObserver(() => this.resize()).observe($("homeBg"));
     new ResizeObserver(() => this.resize()).observe($("stage"));
@@ -1487,21 +1728,55 @@ const A = {
   },
 
   // --- partie
-  startGame() {
+  startGame(online = false) {
+    if (NET.role === "guest") return;                // l'invité attend que l'hôte lance
     const s = this.s, num = (v, d, lo) => { const n = parseInt(v, 10); return isNaN(n) ? d : Math.max(lo, n); };
     s.target = num($("iTarget").value, 10000, 1); s.maxRolls = num($("iRolls").value, 0, 0);
-    const pl = s.players.slice(0, 6).map((p, i) => ({name: p.name.trim() || (p.ia ? "IA" : "Joueur " + (i + 1)), ia: p.ia, score: 0}));
+    let pl = s.players.map((p, i) => ({name: p.name.trim() || (p.ia ? "IA" : "Joueur " + (i + 1)), ia: p.ia, score: 0, owner: p.ia ? "ai" : "host"}));
+    online = online && NET.role === "host";
+    if (online) pl = pl.concat(NET.peers.filter(p => p.open).map(p => ({name: p.name, ia: false, score: 0, owner: p.id})));
+    pl = pl.slice(0, 6);
+    if (!online && NET.role === "host") NET.leave();
     this.save();
     this.gen++;
-    this.g = {players: pl, ndice: s.ndice, target: s.target, maxRolls: s.maxRolls, iaLevel: s.iaLevel, cur: 0, round: 1, log: []};
+    this.g = {players: pl, ndice: s.ndice, target: s.target, maxRolls: s.maxRolls, iaLevel: s.iaLevel, cur: 0, round: 1, log: [], online};
     this.newTurn();
     this.show("game");
   },
-  stopGame() { this.gen++; this.charging = false; SND.stopAll(); this.g = null; this.dice = []; this.aiGen = null; this.show("home"); },
+  stopGame() {
+    if (NET.role === "host" && this.g && this.g.online) NET.bcast({t: "end"});
+    if (NET.role) NET.leave();
+    this.gen++; this.charging = false; SND.stopAll(); this.g = null; this.dice = []; this.aiGen = null; this.tm = null; this.show("home");
+  },
   isAI() { return !!this.g && !!this.g.players[this.g.cur].ia; },
+  isLocalTurn() {                                  // c'est à un joueur de CET appareil de jouer
+    const g = this.g; if (!g) return false;
+    const p = g.players[g.cur];
+    if (p.ia || p.out) return false;
+    if (NET.role === "guest") return p.owner === NET.myId;
+    return p.owner === "host" || p.owner === undefined;
+  },
+  timed() { const g = this.g; return !!g && g.online && NET.role === "host" && !g.players[g.cur].ia; },
+  activity() { if (this.tm && this.tm.ph === "pick") this.tm.left = PICK_TIME; },
+  afterTurnChange() {                              // un joueur déconnecté vient d'être remplacé par l'IA
+    if (!this.isAI() || this.rolling || this.done || this.aiGen) return;
+    this.tm = null;
+    if (!this.dice.length) this.aiLater(800, () => this.aiRoll()); else this.aiLater(700, () => this.aiStartThink());
+  },
+  disqualify() {
+    const g = this.g, p = g.players[g.cur];
+    p.out = true; this.done = true; this.tm = null;
+    g.log.push([p.name + " : disqualifié (inactivité)", "#E0474C"]); this.msg("Disqualifié par inactivité", "#E0474C");
+    const left = g.players.filter(q => !q.out);
+    this.refresh();
+    const gen = this.gen;
+    if (left.length === 1) { g.cur = g.players.indexOf(left[0]); setTimeout(() => gen === this.gen && this.win(), 900); }
+    else setTimeout(() => gen === this.gen && this.nextPlayer(), 1300);
+  },
   newTurn() {
     this.dice = []; this.banked = 0; this.rolls = 0; this.rolling = false; this.done = false;
     this.turnId++; this.aiGen = null; this.msg("");
+    this.tm = this.timed() ? {ph: "roll", left: ROLL_TIME} : null;
     this.refresh();
     if (this.isAI()) this.aiLater(1000, () => this.aiRoll());
     this.dirty = true;
@@ -1512,13 +1787,20 @@ const A = {
   },
   startCharge() {
     SND.init();
-    if (this.page === "game" && !this.charging && this.canRoll() && !this.isAI()) { this.charging = true; this.charge = 0; SND.loop("shake", 0.45); }
+    if (this.page === "game" && !this.charging && this.canRoll() && this.isLocalTurn()) { this.charging = true; this.charge = 0; SND.loop("shake", 0.45); }
   },
-  releaseCharge() { if (this.charging) { this.charging = false; SND.loop("shake", 0); this.roll(Math.max(0.1, this.charge)); this.drawCharge(); } },
+  releaseCharge() {
+    if (!this.charging) return;
+    this.charging = false; SND.loop("shake", 0);
+    const f = Math.max(0.1, this.charge);
+    if (NET.role === "guest") NET.send({t: "roll", f}); else this.roll(f);
+    this.drawCharge();
+  },
   roll(force) {
     if (!this.canRoll()) return;
     if (!this.dice.length) for (let i = 0; i < this.g.ndice; i++) this.dice.push(new Die());
     this.rolls++; this.msg("");
+    if (this.tm) this.tm = {ph: "wait", left: 0};
     const throwD = this.dice.filter(d => !d.kept);
     throwD.forEach((d, k) => {
       const f = force * unif(0.85, 1.15);
@@ -1532,7 +1814,7 @@ const A = {
     this.refresh();
   },
   click(x, y) {
-    if (this.rolling || this.done || !this.dice.length || this.isAI() || !this.cam) return;
+    if (this.rolling || this.done || !this.dice.length || !this.isLocalTurn() || !this.cam) return;
     const cam = this.cam;
     let best = null, bd = 1e9;
     for (const d of this.dice) {
@@ -1541,6 +1823,13 @@ const A = {
       if (dist < Math.abs(px2 - px) * 1.0 && dist < bd) { best = d; bd = dist; }
     }
     if (!best) return;
+    if (NET.role === "guest") { NET.send({t: "click", i: this.dice.indexOf(best)}); return; }
+    this.clickDie(this.dice.indexOf(best));
+  },
+  clickDie(i) {
+    const best = this.dice[i];
+    if (!best || this.rolling || this.done) return;
+    this.activity();
     if (best.kept) {
       best.kept = false;
       SND.play("felt", 0.25);
@@ -1562,7 +1851,9 @@ const A = {
   turnPoints() { return this.banked + bestValue(this.dice.filter(d => d.kept).map(d => d.value)); },
   maxPoints() { return this.banked + bestValue(this.dice.map(d => d.value)); },
   bank(ai = false) {
-    if (this.rolling || !this.dice.length || this.done || !this.g || (this.isAI() && !ai)) return;
+    if (NET.role === "guest") { if (this.isLocalTurn() && !this.rolling && !this.done && this.dice.length) NET.send({t: "bank"}); return; }
+    if (this.rolling || !this.dice.length || this.done || !this.g || (!this.isLocalTurn() && !ai)) return;
+    this.tm = null;
     this.done = true;
     const g = this.g, p = g.players[g.cur], pts = this.turnPoints(), nw = p.score + pts;
     if (p.score + this.maxPoints() > g.target) {
@@ -1579,17 +1870,62 @@ const A = {
   },
   nextPlayer() {
     const g = this.g; if (!g) return;
-    g.cur = (g.cur + 1) % g.players.length;
-    if (g.cur === 0) g.round++;
+    do {                                             // les joueurs disqualifiés sont sautés
+      g.cur = (g.cur + 1) % g.players.length;
+      if (g.cur === 0) g.round++;
+    } while (g.players[g.cur].out);
     this.newTurn();
   },
   win() {
     const g = this.g; if (!g) return;
     const w = g.players[g.cur];
-    $("winTxt").textContent = `${w.name} atteint ${g.target} pile.`;
-    $("winList").innerHTML = g.players.slice().sort((a, b) => b.score - a.score).map(p => `<div>${esc(p.name)}  ·  ${p.score}</div>`).join("");
+    const list = g.players.slice().sort((a, b) => b.score - a.score).map(p => p.name + "  ·  " + p.score + (p.out ? " (disqualifié)" : ""));
+    const txt = g.players.filter(q => !q.out).length === 1 && w.score !== g.target ? `${w.name} gagne : les autres sont disqualifiés.` : `${w.name} atteint ${g.target} pile.`;
+    if (NET.role === "host" && g.online) NET.bcast({t: "win", name: txt, list});
+    this.showWin(txt, null, list);
+  },
+  showWin(txt, _t, list) {
+    $("winTxt").textContent = txt;
+    $("winList").innerHTML = list.map(x => `<div>${esc(x)}</div>`).join("");
     $("modal").hidden = false;
     $("winOk").onclick = () => { $("modal").hidden = true; this.stopGame(); };
+  },
+  // --- en ligne : état envoyé par l'hôte aux invités
+  snapshot() {
+    const r = x => Math.round(x * 1000) / 1000;
+    return {t: "st", g: this.g, banked: this.banked, rolls: this.rolls, rolling: this.rolling, done: this.done,
+            msg: [$("msg").textContent, $("msg").style.color], board: [BW, BD], skin: SKIN, tm: this.tm,
+            dice: this.dice.map(d => [r(d.pos[0]), r(d.pos[1]), r(d.pos[2]), ...d.R.flat().map(r), d.kept ? 1 : 0, d.value])};
+  },
+  applyState(m) {
+    if (m.board[0] !== BW || m.board[1] !== BD) { BW = m.board[0]; BD = m.board[1]; setPlanes(); this.resize(); }
+    if (m.skin !== SKIN) { applySkin(m.skin); SND.load(m.skin); }
+    const first = !this.g;
+    this.g = m.g; this.banked = m.banked; this.rolls = m.rolls; this.rolling = m.rolling; this.done = m.done; this.tm = m.tm;
+    while (this.dice.length < m.dice.length) this.dice.push(new Die());
+    this.dice.length = m.dice.length;
+    m.dice.forEach((a, k) => {
+      const d = this.dice[k];
+      d.pos = [a[0], a[1], a[2]]; d.R = [[a[3], a[4], a[5]], [a[6], a[7], a[8]], [a[9], a[10], a[11]]];
+      d.kept = !!a[12]; d.value = a[13]; d.target = null; d.sleep = true;
+    });
+    this.msg(m.msg[0], m.msg[1]);
+    if (first || this.page !== "game") { $("netModal").hidden = true; $("modal").hidden = true; this.show("game"); }
+    this.refresh(); this.dirty = true;
+  },
+  netTick() {
+    if (NET.role !== "host" || !this.g || !this.g.online) return;
+    const now = performance.now(), fast = this.rolling || this.dice.some(d => d.target);
+    if (now - NET.lastSend >= (fast ? 33 : 250)) { NET.lastSend = now; NET.bcast(this.snapshot()); }
+  },
+  timerUI() {
+    const t = $("tmr"), tm = this.tm, g = this.g;
+    const show = !!(g && g.online && tm && tm.ph === "roll");
+    t.hidden = !show;
+    if (show) { const s = Math.max(0, Math.ceil(tm.left)); t.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); t.classList.toggle("low", s <= 10); }
+    if (g && g.online && tm && tm.ph === "pick" && tm.left <= WARN_TIME) this.msg("Disqualification par inactivité dans " + Math.max(0, Math.ceil(tm.left)) + " s", "#E0474C");
+    else if (this._warned && !(tm && tm.ph === "pick" && tm.left <= WARN_TIME) && /^Disqualification/.test($("msg").textContent)) this.msg("");
+    this._warned = !!(tm && tm.ph === "pick" && tm.left <= WARN_TIME);
   },
   msg(t, color) { const m = $("msg"); m.textContent = t; m.style.color = color || ""; },
 
@@ -1644,21 +1980,21 @@ const A = {
   drawCharge() {
     const b = $("bRoll"), f = b.querySelector(".fill");
     f.style.width = (this.charging ? this.charge * 100 : 0) + "%";
-    b.classList.toggle("off", !this.canRoll() || this.isAI());
+    b.classList.toggle("off", !this.canRoll() || !this.isLocalTurn());
     b.querySelector("span").textContent = this.charging ? "RELÂCHER POUR LANCER" : (this.dice.length ? "RELANCER" : "LANCER") + "  ·  maintiens";
   },
   refresh() {
     const g = this.g;
     if (!g) return;
     const p = g.players[g.cur];
-    $("gTitle").textContent = p.ia ? `Tour de ${p.name} (IA)` : `À toi, ${p.name} !`;
+    $("gTitle").textContent = p.ia ? `Tour de ${p.name} (IA)` : (g.online && !this.isLocalTurn()) ? `Tour de ${p.name}` : `À toi, ${p.name} !`;
     $("gTitle").style.color = PCOL[g.cur % 6];
     $("pTour").textContent = "Tour " + g.round;
     $("pRoll").textContent = "Lancer " + this.rolls + (g.maxRolls ? " / " + g.maxRolls : "");
-    $("bBank").disabled = !(this.dice.length && !this.rolling && !this.done && !this.isAI());
+    $("bBank").disabled = !(this.dice.length && !this.rolling && !this.done && this.isLocalTurn());
     this.drawCharge();
     $("scores").innerHTML = g.players.map((q, i) => `<div class="srow${i === g.cur ? " cur" : ""}">
-      <div class="sname" style="color:${PCOL[i % 6]}">${i === g.cur ? "▶ " : ""}${esc(q.name)}${q.ia ? `<small>IA · ${g.iaLevel}</small>` : ""}</div>
+      <div class="sname" style="color:${PCOL[i % 6]};${q.out ? "text-decoration:line-through;opacity:.5" : ""}">${i === g.cur ? "▶ " : ""}${esc(q.name)}${q.ia ? `<small>IA · ${g.iaLevel}</small>` : g.online && q.owner && q.owner !== "host" ? `<small>en ligne</small>` : ""}</div>
       <div class="sval">${q.score}</div><div class="bar"><i style="width:${Math.min(100, q.score / g.target * 100)}%;background:${PCOL[i % 6]}"></i></div></div>`).join("");
     const items = g.log.slice(-8).reverse();
     $("log").innerHTML = items.length ? items.map(([t, c]) => `<div class="lrow" style="color:${c || "var(--txt2)"}">${esc(t)}</div>`).join("")
@@ -1667,9 +2003,18 @@ const A = {
 
   // --- boucle
   tickGame(el) {
-    if (this.charging) { this.charge = Math.min(1, this.charge + el / 0.9); this.drawCharge(); SND.loop("shake", 0.45 + 0.45 * this.charge); }
+    if (this.charging) {
+      this.charge = Math.min(1, this.charge + el / 0.9); this.drawCharge(); SND.loop("shake", 0.45 + 0.45 * this.charge);
+      if (Math.random() < el * 9) vibrate("shake", 0.3 + 0.7 * this.charge);   // dés qui s'entrechoquent dans la main
+    }
     if (this.page !== "game" || !this.g) SND.stopAll();
     if (!this.g) return;
+    this.timerUI();
+    if (NET.role === "guest") return;                // l'invité ne calcule rien : il affiche l'état de l'hôte
+    if (this.tm && this.timed() && !this.rolling && !this.done && this.tm.ph !== "wait") {
+      this.tm.left -= el;
+      if (this.tm.left <= 0) this.disqualify();
+    }
     if (this.aiGen) this.aiRun();
     let moving = false;
     for (const d of this.dice) if (d.target) {
@@ -1688,7 +2033,9 @@ const A = {
     if (this.rolling || moving) this.dirty = true;
     if (was && !this.rolling) {
       for (const d of this.dice) d.value = upFace(d.R)[0];
-      this.dirty = true; this.refresh();
+      this.dirty = true;
+      if (this.tm) this.tm = {ph: "pick", left: PICK_TIME};
+      this.refresh();
       if (this.isAI()) this.aiLater(700, () => this.aiStartThink());
     }
   },
@@ -1696,6 +2043,7 @@ const A = {
     const el = Math.max(0, Math.min(0.05, (t - this.last) / 1000));
     this.last = t;
     this.tickGame(el);
+    this.netTick();
     if (this.gl && this.cw) {
       if (this.page === "home") {
         this.home.advance(el);
