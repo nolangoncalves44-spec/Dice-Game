@@ -99,6 +99,7 @@ main { flex:1; position:relative; min-height:0; }
 .nstep textarea { width:100%; margin-top:6px; font:12px monospace; color:var(--txt); background:var(--seg); border:1px solid var(--line); border-radius:8px; padding:8px; resize:none; }
 .nbtns { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
 .nlist div { padding:6px 10px; background:var(--seg); border-radius:8px; margin-bottom:4px; font-weight:700; }
+.nalt { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; } .nalt summary { cursor:pointer; color:var(--txt2); font-weight:600; }
 .nstatus { margin-top:12px; font-weight:700; color:var(--pett); min-height:18px; }
 #bRoll .fill { position:absolute; left:0; top:0; bottom:0; width:0; background:rgba(0,0,0,.35); }
 #bRoll span { position:relative; }
@@ -199,22 +200,29 @@ main { flex:1; position:relative; min-height:0; }
   <div id="netModal" class="nmodal" hidden><div class="card">
     <div class="nhead"><b id="netTitle">Partie en ligne</b><button id="netClose" class="seg">Fermer</button></div>
     <div id="netHost" hidden>
-      <div class="muted" style="margin-bottom:6px">Joueurs connectés</div><div id="netList" class="nlist"></div>
-      <div class="nstep"><b>1. Invitation</b><div class="muted">Envoie ce lien au joueur (WhatsApp, SMS...).</div>
-        <textarea id="netOffer" readonly rows="3" placeholder="Touche « Nouvelle invitation »"></textarea>
-        <div class="nbtns"><button id="netNewInv" class="seg">Nouvelle invitation</button><button id="netShareOffer" class="seg">Partager</button><button id="netCopyOffer" class="seg">Copier</button></div></div>
-      <div class="nstep"><b>2. Code réponse de l'invité</b><div class="muted">Colle ici le code qu'il te renvoie.</div>
-        <textarea id="netAnswerIn" rows="3"></textarea>
-        <div class="nbtns"><button id="netPasteAnswer" class="seg">Coller</button><button id="netAccept" class="primary" style="padding:7px 14px">Valider</button></div></div>
-      <div class="nbtns" style="margin-top:12px"><button id="netStart" class="primary">Lancer la partie</button></div>
+      <div class="nstep"><b>Code du salon</b><div class="muted">Le tien, toujours le même si tu veux (lettres et chiffres).</div>
+        <div class="nbtns"><input id="roomCodeH" maxlength="20" style="flex:1;min-width:0"><input id="roomPassH" type="password" maxlength="30" placeholder="Mot de passe (facultatif)" style="flex:1;min-width:0"></div>
+        <div class="nbtns"><button id="roomOpen" class="primary" style="padding:7px 14px">Ouvrir le salon</button></div></div>
+      <div class="muted" style="margin:12px 0 6px">Joueurs connectés</div><div id="netList" class="nlist"></div>
+      <div class="nbtns" style="margin-top:10px"><button id="netStart" class="primary">Lancer la partie</button></div>
+      <details class="nalt"><summary>Inviter par lien (sans serveur, en secours)</summary>
+        <div class="nstep"><b>1. Invitation</b><textarea id="netOffer" readonly rows="3" placeholder="Touche « Nouvelle invitation »"></textarea>
+          <div class="nbtns"><button id="netNewInv" class="seg">Nouvelle invitation</button><button id="netShareOffer" class="seg">Partager</button><button id="netCopyOffer" class="seg">Copier</button></div></div>
+        <div class="nstep"><b>2. Code réponse de l'invité</b><textarea id="netAnswerIn" rows="3"></textarea>
+          <div class="nbtns"><button id="netPasteAnswer" class="seg">Coller</button><button id="netAccept" class="primary" style="padding:7px 14px">Valider</button></div></div>
+      </details>
     </div>
     <div id="netGuest" hidden>
-      <div class="nstep"><b>1. Lien ou code de l'hôte</b>
-        <textarea id="netOfferIn" rows="3"></textarea>
-        <div class="nbtns"><button id="netPasteOffer" class="seg">Coller</button><button id="netJoinGo" class="primary" style="padding:7px 14px">Valider</button></div></div>
-      <div class="nstep" id="netAnsStep" hidden><b>2. Ton code réponse</b><div class="muted">Renvoie-le à l'hôte.</div>
-        <textarea id="netAnswer" readonly rows="3"></textarea>
-        <div class="nbtns"><button id="netShareAnswer" class="seg">Partager</button><button id="netCopyAnswer" class="seg">Copier</button></div></div>
+      <div class="nstep"><b>Code du salon</b>
+        <div class="nbtns"><input id="roomCodeG" maxlength="20" style="flex:1;min-width:0"><input id="roomPassG" type="password" maxlength="30" placeholder="Mot de passe (si besoin)" style="flex:1;min-width:0"></div>
+        <div class="nbtns"><button id="roomJoin" class="primary" style="padding:7px 14px">Rejoindre</button></div></div>
+      <details class="nalt"><summary>Rejoindre par lien (sans serveur, en secours)</summary>
+        <div class="nstep"><b>1. Lien ou code de l'hôte</b><textarea id="netOfferIn" rows="3"></textarea>
+          <div class="nbtns"><button id="netPasteOffer" class="seg">Coller</button><button id="netJoinGo" class="primary" style="padding:7px 14px">Valider</button></div></div>
+        <div class="nstep" id="netAnsStep" hidden><b>2. Ton code réponse</b><div class="muted">Renvoie-le à l'hôte.</div>
+          <textarea id="netAnswer" readonly rows="3"></textarea>
+          <div class="nbtns"><button id="netShareAnswer" class="seg">Partager</button><button id="netCopyAnswer" class="seg">Copier</button></div></div>
+      </details>
     </div>
     <div id="netStatus" class="nstatus"></div>
   </div></div>
@@ -223,7 +231,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.3.0";
+const APP_VERSION = "1.4.0";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -1282,6 +1290,39 @@ const SND = {
 const ICE = [{urls: "stun:stun.l.google.com:19302"}];
 const ROLL_TIME = 60, PICK_TIME = 120, WARN_TIME = 20;     // minuteurs d'inactivité (secondes), en ligne seulement
 
+// salons : rendez-vous sur le serveur gratuit PeerJS Cloud (il ne voit que le code du salon et la mise en relation)
+const SIG_URL = (() => { try { return localStorage.getItem("lina10000_sig"); } catch (e) { return null; } })() || "wss://0.peerjs.com/peerjs";
+const ROOM_PREFIX = "lina10000-";
+const roomId = code => ROOM_PREFIX + String(code).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
+function passHash(pass, code) {                           // le mot de passe ne circule jamais en clair
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (const ch of pass + "|" + roomId(code)) {
+    const c = ch.charCodeAt(0);
+    h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36);
+}
+class Sig {                                              // connexion au serveur de rendez-vous
+  constructor(id, token, onMsg, onOpen, onErr) {
+    this.id = id; this.onMsg = onMsg; this.closed = false;
+    this.ws = new WebSocket(`${SIG_URL}?key=peerjs&id=${encodeURIComponent(id)}&token=${token}&version=1.5.4`);
+    this.ws.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.type === "OPEN") onOpen();
+      else if (m.type === "ID-TAKEN") onErr("taken");
+      else if (m.type === "ERROR") onErr((m.payload && m.payload.msg) || "erreur");
+      else onMsg(m);
+    };
+    this.ws.onerror = () => { if (!this.closed) onErr("réseau"); };
+    this.hb = setInterval(() => this.raw({type: "HEARTBEAT"}), 5000);
+  }
+  raw(o) { try { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); } catch (e) { /* coupé */ } }
+  send(type, dst, payload) { this.raw({type, dst, payload}); }
+  close() { this.closed = true; clearInterval(this.hb); this.raw({type: "LEAVE"}); try { this.ws.close(); } catch (e) { /* déjà fermé */ } }
+}
+
 const NET = {
   role: null, myId: "host", peers: [], pc: null, dc: null, seq: 0, lastSend: 0, lastLoop: -1,
 
@@ -1311,8 +1352,60 @@ const NET = {
       pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); } });
     });
   },
+  // --- salon (hôte)
+  openRoom(code, pass) {
+    this.leave(); this.role = "host"; this.room = {code, pass};
+    const id = roomId(code);
+    let tok = Math.random().toString(36).slice(2, 12);
+    try { const t = JSON.parse(localStorage.getItem("lina10000_tok") || "{}"); tok = t[id] || tok; t[id] = tok; localStorage.setItem("lina10000_tok", JSON.stringify(t)); } catch (e) { /* sans stockage */ }
+    NETUI.status("Ouverture du salon...");
+    this.sig = new Sig(id, tok, m => this.onHostSig(m),
+      () => NETUI.status(`Salon « ${code} » ouvert${pass ? " avec mot de passe" : ""}. Donne le code à tes amis.`),
+      err => { NETUI.status(err === "taken" ? "Ce code est déjà utilisé par un autre salon. Choisis-en un autre (ou réessaie dans 1 min)." : "Serveur de salons injoignable (" + err + "). Utilise l'invitation par lien."); this.closeSig(); });
+  },
+  async onHostSig(m) {
+    const p = m.payload || {};
+    if (m.type === "OFFER" && p.join) {                    // demande d'entrée dans le salon
+      if (this.room.pass && p.ph !== passHash(this.room.pass, this.room.code)) return this.sig.send("ANSWER", m.src, {err: "pass"});
+      if (A.g) return this.sig.send("ANSWER", m.src, {err: "started"});
+      const local = A.s.players.length, online = this.peers.filter(q => q.open).length;
+      if (local + online >= 6) return this.sig.send("ANSWER", m.src, {err: "full"});
+      const inv = await this.hostInvite(true);
+      inv.peer.sigId = m.src;
+      this.sig.send("OFFER", m.src, {sdp: inv.desc});
+    } else if (m.type === "ANSWER" && p.sdp) {
+      const peer = this.peers.find(q => q.sigId === m.src);
+      if (peer) try { await peer.pc.setRemoteDescription(p.sdp); } catch (e) { /* réponse en double */ }
+    }
+  },
+  closeSig() { if (this.sig) { this.sig.close(); this.sig = null; } },
+  // --- salon (invité)
+  joinRoom(code, pass) {
+    this.leave(); this.role = "guest";
+    const me = ROOM_PREFIX + "g" + Math.random().toString(36).slice(2, 10);
+    NETUI.status("Recherche du salon...");
+    let found = false;
+    const fail = t => { if (!found) { NETUI.status(t); this.leave(); } };
+    this.sig = new Sig(me, Math.random().toString(36).slice(2, 12), async m => {
+      const p = m.payload || {};
+      if (m.type === "EXPIRE" || m.type === "LEAVE") fail("Salon introuvable. Vérifie le code (l'hôte doit l'avoir ouvert).");
+      else if (m.type === "ANSWER" && p.err) {
+        found = true;
+        NETUI.status({pass: "Mot de passe incorrect.", full: "Salon complet (6 joueurs).", started: "La partie a déjà commencé."}[p.err] || "Refusé.");
+        this.leave();
+      } else if (m.type === "OFFER" && p.sdp) {
+        found = true;
+        NETUI.status("Connexion au salon...");
+        const desc = await this.guestAnswer(p.sdp);
+        this.sig.send("ANSWER", m.src, {sdp: desc});
+      }
+    }, () => {
+      this.sig.send("OFFER", roomId(code), {join: 1, name: (A.s.players[0] || {}).name || "Invité", ph: pass ? passHash(pass, code) : "", v: APP_VERSION});
+      setTimeout(() => fail("Salon introuvable. Vérifie le code (l'hôte doit l'avoir ouvert)."), 9000);
+    }, err => fail("Serveur de salons injoignable (" + err + "). Utilise le lien en secours."));
+  },
   // --- hôte
-  async hostInvite() {
+  async hostInvite(raw = false) {
     const id = "p" + (++this.seq) + Math.random().toString(36).slice(2, 6);
     const pc = new RTCPeerConnection({iceServers: ICE});
     const dc = pc.createDataChannel("jeu", {ordered: true});
@@ -1324,7 +1417,8 @@ const NET = {
     pc.onconnectionstatechange = () => { if (["failed", "closed"].includes(pc.connectionState)) this.peerLost(peer); };
     await pc.setLocalDescription(await pc.createOffer());
     await this.waitIce(pc);
-    return {peer, code: await this.pack(pc.localDescription)};
+    const desc = {type: pc.localDescription.type, sdp: pc.localDescription.sdp};
+    return raw ? {peer, desc} : {peer, code: await this.pack(desc)};
   },
   async hostAccept(peer, code) { await peer.pc.setRemoteDescription(await this.unpack(code)); },
   peerLost(peer) {
@@ -1354,18 +1448,25 @@ const NET = {
   async guestJoin(code) {
     this.leave();
     this.role = "guest";
+    return this.pack(await this.guestAnswer(await this.unpack(code)));
+  },
+  async guestAnswer(offer) {
     const pc = this.pc = new RTCPeerConnection({iceServers: ICE});
     pc.ondatachannel = e => {
       const dc = this.dc = e.channel;
-      dc.onopen = () => { dc.send(JSON.stringify({t: "hello", name: (A.s.players[0] || {}).name || "Invité"})); NETUI.status("Connecté. En attente du lancement par l'hôte..."); };
+      dc.onopen = () => {
+        dc.send(JSON.stringify({t: "hello", name: (A.s.players[0] || {}).name || "Invité"}));
+        NETUI.status("Connecté. En attente du lancement par l'hôte...");
+        this.closeSig();                                 // plus besoin du serveur de rendez-vous
+      };
       dc.onmessage = ev => this.onGuestMsg(JSON.parse(ev.data));
       dc.onclose = () => this.hostLost();
     };
     pc.onconnectionstatechange = () => { if (["failed", "closed"].includes(pc.connectionState)) this.hostLost(); };
-    await pc.setRemoteDescription(await this.unpack(code));
+    await pc.setRemoteDescription(offer);
     await pc.setLocalDescription(await pc.createAnswer());
     await this.waitIce(pc);
-    return this.pack(pc.localDescription);
+    return {type: pc.localDescription.type, sdp: pc.localDescription.sdp};
   },
   hostLost() {
     if (this.role !== "guest") return;
@@ -1387,6 +1488,7 @@ const NET = {
   bcast(o) { const s = JSON.stringify(o); for (const p of this.peers) try { if (p.dc.readyState === "open") p.dc.send(s); } catch (e) { /* coupé */ } },
   send(o) { try { if (this.dc && this.dc.readyState === "open") this.dc.send(JSON.stringify(o)); } catch (e) { /* coupé */ } },
   leave() {
+    this.closeSig();
     for (const p of this.peers) { p.lost = true; try { p.pc.close(); } catch (e) { /* déjà fermé */ } }
     this.peers = [];
     if (this.pc) { try { this.pc.close(); } catch (e) { /* déjà fermé */ } }
@@ -1410,9 +1512,11 @@ const NETUI = {
   inv: null,
   open(mode) {
     $("netModal").hidden = false;
+    $("roomCodeH").value = A.s.roomCode || String(1000 + Math.floor(Math.random() * 9000));
+    $("roomCodeG").value = A.s.lastRoom || "";
     $("netHost").hidden = mode !== "host"; $("netGuest").hidden = mode !== "guest";
     $("netTitle").textContent = mode === "host" ? "Créer une partie en ligne" : "Rejoindre une partie";
-    if (mode === "host") { if (NET.role !== "host") { NET.leave(); NET.role = "host"; } this.render(); }
+    if (mode === "host") { if (NET.role !== "host") { NET.leave(); NET.role = "host"; } this.render(); this.status(NET.sig ? "Salon ouvert." : ""); }
     else { $("netAnsStep").hidden = true; this.status(""); }
   },
   status(t) { $("netStatus").textContent = t; },
@@ -1456,7 +1560,20 @@ const NETUI = {
       try { await NET.hostAccept(this.inv.peer, $("netAnswerIn").value); this.inv = null; this.status("Connexion en cours..."); }
       catch (e) { this.status("Code réponse invalide."); }
     };
-    $("netStart").onclick = () => { $("netModal").hidden = true; A.startGame(true); };
+    $("netStart").onclick = () => { NET.closeSig(); $("netModal").hidden = true; A.startGame(true); };
+    $("roomOpen").onclick = () => {
+      const code = $("roomCodeH").value.trim();
+      if (!roomId(code).slice(ROOM_PREFIX.length)) return this.status("Mets un code (lettres ou chiffres).");
+      A.s.roomCode = code; A.save();
+      NET.openRoom(code, $("roomPassH").value);
+      this.render();
+    };
+    $("roomJoin").onclick = () => {
+      const code = $("roomCodeG").value.trim();
+      if (!roomId(code).slice(ROOM_PREFIX.length)) return this.status("Tape le code du salon.");
+      A.s.lastRoom = code; A.save();
+      NET.joinRoom(code, $("roomPassG").value);
+    };
     $("netPasteOffer").onclick = () => this.paste($("netOfferIn"));
     $("netJoinGo").onclick = async () => {
       this.status("Préparation de la réponse...");
