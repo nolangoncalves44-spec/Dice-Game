@@ -258,7 +258,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.5.3";
+const APP_VERSION = "1.5.4";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -2567,7 +2567,12 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       if (document.querySelector(".upd")) return;
       const b = document.createElement("button"); b.className = "upd";
       b.innerHTML = "Nouvelle version disponible <b>Mettre à jour</b>";
-      b.onclick = () => { window._updating = true; w.postMessage("skip"); };
+      b.onclick = () => {                                 // toujours la version en attente la plus récente
+        window._updating = true; b.innerHTML = "Mise à jour...";
+        const n = reg.waiting || (w.state === "installed" ? w : null);
+        if (n) n.postMessage("skip");
+        setTimeout(() => location.reload(), n ? 2500 : 300);   // secours si le changement n'est pas signalé
+      };
       document.body.appendChild(b);
     };
     if (reg.waiting && navigator.serviceWorker.controller) ask(reg.waiting);
