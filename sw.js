@@ -1,6 +1,6 @@
 // LINA 10 000 - service worker
 // A CHAQUE MISE A JOUR : changer VERSION (et APP_VERSION dans index.html)
-const VERSION = "1.5.0";
+const VERSION = "1.5.1";
 const CACHE = "lina10000-" + VERSION;
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icone-192.png", "./icone-512.png",
                "./icone-maskable-512.png", "./apple-touch-icon.png"];

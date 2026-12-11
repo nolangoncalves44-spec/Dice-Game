@@ -179,6 +179,8 @@ main { flex:1; position:relative; min-height:0; }
         <div class="sectionTitle">JOUER EN LIGNE</div>
         <div class="card"><div class="row col"><div class="t"><b class="one">Chacun sur son téléphone</b><div class="muted">Chaque joueur sur son appareil, PC ou téléphone. Les IA s’ajoutent dans « Créer ».</div></div>
           <div class="cbtns"><button id="bHost" class="seg">Créer</button><button id="bJoin" class="seg">Rejoindre</button></div></div></div>
+        <div class="card" id="cardApk" hidden style="margin-top:8px"><div class="row"><div class="t"><b class="one">Appli Android</b></div>
+          <a id="bApk" class="seg" style="text-decoration:none;color:inherit" href="https://github.com/nolangoncalves44-spec/Dice-Game/releases/download/android/LINA10000.apk">Télécharger</a></div></div>
       </div></div>
     </section>
     <section id="p-game" class="page" hidden>
@@ -256,7 +258,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.5.0";
+const APP_VERSION = "1.5.1";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -1897,6 +1899,7 @@ const A = {
     addEventListener("pointerdown", () => SND.init(), {capture: true});
     addEventListener("keydown", () => SND.init(), {capture: true});
     setInterval(() => this.clock(), 1000); this.clock();
+    $("cardApk").hidden = !/Android/i.test(navigator.userAgent) || /LinaApp/.test(navigator.userAgent);   // téléphone Android, hors appli
     this.show("home"); this.backBtn();
     this.last = performance.now();
     requestAnimationFrame(t => this.frame(t));
