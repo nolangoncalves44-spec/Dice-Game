@@ -194,7 +194,7 @@ main { flex:1; position:relative; min-height:0; }
     <section id="p-settings" class="page" hidden><div class="inner">
       <div class="sectionTitle">AFFICHAGE</div>
       <div class="card">
-        <div class="row"><div class="t"><b>Orientation</b><div class="muted">Portrait pour le téléphone, paysage pour l'ordinateur.</div></div><div id="sOrient"></div></div>
+        <div class="row"><div class="t"><b>Orientation</b><div class="muted">Auto suit la rotation du téléphone. Le paysage pivote la vue du plateau.</div></div><div id="sOrient"></div></div>
         <div class="row"><div class="t"><b>Thème</b></div><div id="sTheme"></div></div>
         <div class="row" id="rowInstall" hidden><div class="t"><b>Installer l'appli</b><div class="muted">Ajoute LINA 10 000 sur le bureau ou l'écran d'accueil, utilisable hors ligne.</div></div><button id="bInstall" class="primary" style="padding:8px 14px">Installer</button></div>
         <div class="row"><div class="t"><b>Plein écran</b><div class="muted">Aussi avec F11.</div></div><button id="bFull" class="seg">Basculer</button></div>
@@ -256,7 +256,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.4.5";
+const APP_VERSION = "1.4.6";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -725,9 +725,16 @@ class Cam {
 class GameCam extends Cam {                                   // vue de jeu : plateau + présentoir cadrés
   constructor(cw, ch) {
     super();
-    const tilt = 0.56, tgt = [BW / 2, BD * 0.40, 0], dist = 2600 + Math.max(BW, BD) * 0.6;
-    this.setBasis([tgt[0], tgt[1] - dist * Math.sin(tilt), dist * Math.cos(tilt)],
-                  [0, dist * Math.sin(tilt), -dist * Math.cos(tilt)]);
+    const tilt = 0.56, dist = 2600 + Math.max(BW, BD) * 0.6;
+    this.rot = cw > ch * 1.05;                                // écran en largeur : caméra pivotée de 90°, présentoir à droite
+    if (this.rot) {
+      const tgt = [BW * 0.60, BD * 0.40, 0];
+      this.setBasis([tgt[0] - dist * Math.sin(tilt), tgt[1], dist * Math.cos(tilt)], [dist * Math.sin(tilt), 0, -dist * Math.cos(tilt)]);
+    } else {
+      const tgt = [BW / 2, BD * 0.40, 0];
+      this.setBasis([tgt[0], tgt[1] - dist * Math.sin(tilt), dist * Math.cos(tilt)], [0, dist * Math.sin(tilt), -dist * Math.cos(tilt)]);
+    }
+    this.near = dist * 0.2; this.far = dist * 2.2;           // plage de profondeur serrée : pas de scintillement sur téléphone
     let xs, ys;
     for (let it = 0; it < 6; it++) {
       const pts = [];
@@ -1129,7 +1136,7 @@ class Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.prog);
     const U = this.U;
-    gl.uniformMatrix4fv(U.uVP, false, camVP(cam, 20, 30000));
+    gl.uniformMatrix4fv(U.uVP, false, camVP(cam, cam.near || 20, cam.far || 30000));
     gl.uniformMatrix4fv(U.uLightVP, false, LVP);
     gl.uniform3fv(U.uCamPos, cam.c);
     gl.uniform3fv(U.uSun, LIGHT);
@@ -1805,7 +1812,7 @@ class HomeAnim {
 const $ = id => document.getElementById(id);
 const PCOL = ["#1FA3BA", "#E0474C", "#E5B93A", "#12B76A", "#9B7BD4", "#E07A3A"];
 const IA_LEVELS = ["Facile", "Moyen", "Difficile"];
-const DEFAULTS = {theme: "Sombre", skin: "Plastique", orient: "Portrait", ndice: 6, target: 10000, maxRolls: 2, volume: 80, muet: false,
+const DEFAULTS = {theme: "Sombre", skin: "Plastique", orient: "Auto", ndice: 6, target: 10000, maxRolls: 2, volume: 80, muet: false,
                   iaLevel: "Moyen", players: [{name: "Joueur 1", ia: false}, {name: "IA", ia: true}]};
 const STORE = "lina10000_reglages";
 
@@ -1821,6 +1828,7 @@ const A = {
     if (!Array.isArray(s.players) || !s.players.length) s.players = JSON.parse(JSON.stringify(DEFAULTS.players));
     if (!IA_LEVELS.includes(s.iaLevel)) s.iaLevel = "Moyen";
     this.s = s;
+    if (!s.o2) { if (s.orient === "Portrait") s.orient = "Auto"; s.o2 = 1; this.save(); }   // nouveau réglage Auto
     if (firstOrient && new URLSearchParams(location.search).get("o") === "paysage") { s.orient = "Paysage"; this.save(); }   // lanceur PC
   },
   save() { try { localStorage.setItem(STORE, JSON.stringify(this.s)); } catch (e) { /* navigateur privé */ } },
@@ -1828,7 +1836,7 @@ const A = {
   init() {
     this.load();
     applySkin(this.s.skin);
-    setBoard(this.s.orient);
+    setBoard("Portrait");                                 // plateau toujours en portrait ; le paysage pivote la caméra
     this.applyLook();
     this.canvas = $("cv");
     try { this.gl = new Renderer(this.canvas); }
@@ -1839,6 +1847,11 @@ const A = {
     document.querySelectorAll("nav button").forEach(b => b.onclick = () => this.show(b.dataset.p));
     new ResizeObserver(() => this.resize()).observe($("homeBg"));
     new ResizeObserver(() => this.resize()).observe($("stage"));
+    addEventListener("resize", () => {                     // Auto : suit la rotation du téléphone
+      const o = this.orientNow();
+      if (o !== this.lastOrient) { this.lastOrient = o; this.applyLook(); requestAnimationFrame(() => this.resize()); }
+    });
+    this.lastOrient = this.orientNow();
     addEventListener("keydown", e => this.key(e, true));
     addEventListener("keyup", e => this.key(e, false));
     addEventListener("blur", () => { this.charging = false; SND.stopAll(); this.drawCharge(); });
@@ -1853,10 +1866,12 @@ const A = {
   applyLook() {
     const app = $("app");
     app.classList.toggle("light", this.s.theme === "Clair");
-    app.classList.toggle("landscape", this.s.orient === "Paysage");
-    app.classList.toggle("portrait", this.s.orient !== "Paysage");
+    const land = this.orientNow() === "Paysage";
+    app.classList.toggle("landscape", land);
+    app.classList.toggle("portrait", !land);
     this.dirty = true;
   },
+  orientNow() { const o = this.s.orient; return o === "Auto" ? (innerWidth > innerHeight ? "Paysage" : "Portrait") : o; },
   bg() { return this.s.theme === "Clair" ? [0.957, 0.957, 0.961] : [0.039, 0.039, 0.039]; },
 
   info(txt, sub) { this.ask(txt, sub, () => {}, null, true); },   // message simple avec OK
@@ -1894,7 +1909,7 @@ const A = {
   resize() {
     const host = this.canvas.parentElement;
     if (!host) return;
-    const w = host.clientWidth, h = host.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    const w = host.clientWidth, h = host.clientHeight, dpr = Math.min(this.dprCap || 4, devicePixelRatio || 1);   // résolution native
     if (!w || !h) return;
     this.cw = w; this.ch = h;
     this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
@@ -1962,18 +1977,10 @@ const A = {
     vol.oninput = () => { s.volume = +vol.value; vl.textContent = vol.value + " %"; SND.setVolume(); };
     vol.onchange = () => { this.save(); SND.init(); SND.play("dice", 0.6); };
     this.seg($("sMute"), ["Activé", "Coupé"], s.muet ? "Coupé" : "Activé", v => { s.muet = v === "Coupé"; this.save(); SND.setVolume(); if (s.muet) SND.stopAll(); });
-    this.seg($("sOrient"), ["Portrait", "Paysage"], s.orient, v => { s.orient = v; this.save(); this.setOrient(v); });
+    this.seg($("sOrient"), ["Auto", "Portrait", "Paysage"], s.orient, v => { s.orient = v; this.save(); this.setOrient(v); });
     $("bFull").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
   },
   setOrient(v) {
-    const oldW = BW, oldD = BD;
-    setBoard(v);
-    for (const d of this.dice) if (!d.kept) {                // les dés restent sur le plateau
-      d.pos[0] = Math.min(BW - S, Math.max(S, d.pos[0] / oldW * BW));
-      d.pos[1] = Math.min(BD - S, Math.max(S, d.pos[1] / oldD * BD));
-      if (d.target && !d.kept) d.target = null;
-    }
-    this.placeKept();
     this.home = new HomeAnim();
     this.applyLook(); this.resize();
   },
@@ -2079,9 +2086,11 @@ const A = {
     const cam = this.cam;
     let best = null, bd = 1e9;
     for (const d of this.dice) {
-      const [px, py] = cam.p(d.pos[0], d.pos[1], d.pos[2] + H * 0.6), [px2] = cam.p(d.pos[0] + S, d.pos[1], d.pos[2] + H * 0.6);
+      const z = d.pos[2] + H * 0.6, [px, py] = cam.p(d.pos[0], d.pos[1], z);
+      const [ax, ay] = cam.p(d.pos[0] + S, d.pos[1], z), [bx, by] = cam.p(d.pos[0], d.pos[1] + S, z);
+      const rad = Math.max(Math.hypot(ax - px, ay - py), Math.hypot(bx - px, by - py));   // juste aussi en vue pivotée
       const dist = Math.hypot(px - x, py - y);
-      if (dist < Math.abs(px2 - px) * 1.0 && dist < bd) { best = d; bd = dist; }
+      if (dist < rad && dist < bd) { best = d; bd = dist; }
     }
     if (!best) return;
     if (NET.role === "guest") { NET.send({t: "click", i: this.dice.indexOf(best)}); return; }
@@ -2316,8 +2325,15 @@ const A = {
       if (this.isAI()) this.aiLater(700, () => this.aiStartThink());
     }
   },
+  perf(dt) {                                       // sous 50 images/s pendant 2 s : résolution x2 au lieu de native
+    if (this.dprCap || !document.hasFocus() || document.hidden || dt > 250 || (devicePixelRatio || 1) <= 2) return;
+    this.pf = this.pf || {n: 0, slow: 0};
+    if (dt > 20) this.pf.slow += dt; else this.pf.slow = Math.max(0, this.pf.slow - dt);
+    if (this.pf.slow > 2000) { this.dprCap = 2; this.resize(); }
+  },
   frame(t) {
     const el = Math.max(0, Math.min(0.05, (t - this.last) / 1000));
+    this.perf(t - this.last);
     this.last = t;
     this.tickGame(el);
     this.netTick();
@@ -2325,7 +2341,7 @@ const A = {
     if (this.gl && this.cw) {
       if (this.page === "home") {
         this.home.advance(el);
-        const land = this.s.orient === "Paysage" && this.cw > this.ch;
+        const land = this.orientNow() === "Paysage" && this.cw > this.ch;
         const cam = this.home.camera(this.cw, this.ch, this.cw * (land ? 0.66 : 0.5), this.ch * (land ? 0.58 : 0.62));
         this.gl.draw(cam, this.home.dice, this.home.skin, 0, this.bg());
         $("fade").style.opacity = this.home.fade;
