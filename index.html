@@ -145,6 +145,22 @@ main { flex:1; position:relative; min-height:0; }
 #winList { color:var(--txt2); margin:10px 0 16px; line-height:1.7; }
 #nogl[hidden] { display:none; }
 #nogl { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:30px; text-align:center; z-index:5; }
+/* téléphone en paysage : plateau sur toute la hauteur, infos et boutons dans la colonne de droite */
+@media (orientation:landscape) and (max-height:540px) {
+  .landscape header { padding:3px 12px; gap:8px; } .landscape nav button { padding:4px 10px; font-size:13px; }
+  .landscape .brand { font-size:15px; } .landscape #clock { font-size:14px; }
+  .landscape #p-game:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr) 230px; grid-template-rows:auto minmax(0,1fr) auto;
+    grid-template-areas:"stage head" "stage side" "stage btns"; gap:6px 10px; padding:6px 8px calc(6px + env(safe-area-inset-bottom)) 8px; }
+  .landscape .gameBody { display:contents; }
+  .landscape #stage { grid-area:stage; } .landscape .gameHead { grid-area:head; flex-wrap:wrap; gap:4px; }
+  .landscape #gTitle { flex-basis:100%; font-size:14px; } .landscape .pills span { margin:0 4px 0 0; }
+  .landscape #side { grid-area:side; width:auto; min-height:0; } .landscape #side .sectionTitle { display:none; }
+  .landscape #side #log { display:none; }
+  .landscape .gameBtns { grid-area:btns; display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .landscape #bRoll { grid-column:1 / -1; height:44px; } .landscape #bBank, .landscape #bStop { height:40px; }
+  .landscape #msg { grid-column:1 / -1; order:-1; font-size:13px; min-height:0; } .landscape #msg:empty { display:none; }
+  .landscape #tmr { grid-column:1 / -1; height:30px; }
+}
 @media (max-width:520px) { nav button { padding:6px 8px; } .brand span { display:none; } #clock { font-size:15px; } header { gap:8px; } }
 .upd { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(18px + env(safe-area-inset-bottom)); z-index:20;
        background:var(--pet); color:#fff; font-weight:700; font-size:13px; padding:12px 18px; border-radius:10px;
@@ -258,7 +274,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.5.4";
+const APP_VERSION = "1.5.5";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
