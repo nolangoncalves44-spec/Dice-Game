@@ -114,7 +114,11 @@ main { flex:1; position:relative; min-height:0; }
 .nbtns { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
 .nlist div { padding:6px 10px; background:var(--seg); border-radius:8px; margin-bottom:4px; font-weight:700; }
 .nalt { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; } .nalt summary { cursor:pointer; color:var(--txt2); font-weight:600; }
-.nstatus { margin-top:12px; font-weight:700; color:var(--pett); min-height:18px; }
+.nstatus { margin-top:12px; font-weight:700; font-size:13px; color:var(--txt); padding:10px 12px; border-radius:8px;
+  background:color-mix(in srgb, var(--pet) 16%, transparent); border:1px solid color-mix(in srgb, var(--pet) 55%, transparent); }
+.nstatus:empty { display:none; }
+.nstatus.err { background:color-mix(in srgb, #e5484d 16%, transparent); border-color:color-mix(in srgb, #e5484d 60%, transparent); color:#ff8a8d; }
+.nlist .nrow { display:flex; align-items:center; gap:8px; } .nlist .nrow span { flex:1; } .nlist .nrow .x { padding:2px 8px; }
 #bRoll .fill { position:absolute; left:0; top:0; bottom:0; width:0; background:rgba(0,0,0,.35); }
 #bRoll span { position:relative; }
 #bRoll.off { background:var(--seg); color:var(--txt2); }
@@ -173,7 +177,7 @@ main { flex:1; position:relative; min-height:0; }
         </div>
         <div class="btns"><button id="bPlay" class="primary">Jouer</button><button id="bResume" class="seg">Reprendre la partie</button></div>
         <div class="sectionTitle">JOUER EN LIGNE</div>
-        <div class="card"><div class="row col"><div class="t"><b class="one">Chacun sur son téléphone</b><div class="muted">Connexion directe entre appareils, sans serveur. Les joueurs ci-dessus jouent sur ton appareil.</div></div>
+        <div class="card"><div class="row col"><div class="t"><b class="one">Chacun sur son téléphone</b><div class="muted">Chaque joueur sur son appareil, PC ou téléphone. Les IA s’ajoutent dans « Créer ».</div></div>
           <div class="cbtns"><button id="bHost" class="seg">Créer</button><button id="bJoin" class="seg">Rejoindre</button></div></div></div>
       </div></div>
     </section>
@@ -218,10 +222,12 @@ main { flex:1; position:relative; min-height:0; }
   <div id="netModal" class="nmodal" hidden><div class="card">
     <div class="nhead"><b id="netTitle">Partie en ligne</b><button id="netClose" class="seg">Fermer</button></div>
     <div id="netHost" hidden>
+      <div class="nstep"><b>Ton pseudo</b><div class="nbtns"><input id="netNameH" maxlength="20" placeholder="Ton pseudo" style="flex:1;min-width:0"></div></div>
       <div class="nstep"><b>Code du salon</b><div class="muted">Le tien, toujours le même si tu veux (lettres et chiffres).</div>
         <div class="nbtns"><input id="roomCodeH" maxlength="20" style="flex:1;min-width:0"><input id="roomPassH" type="password" maxlength="30" placeholder="Mot de passe (facultatif)" style="flex:1;min-width:0"></div>
         <div class="nbtns"><button id="roomOpen" class="primary" style="padding:7px 14px">Ouvrir le salon</button></div></div>
-      <div class="muted" style="margin:12px 0 6px">Joueurs connectés</div><div id="netList" class="nlist"></div>
+      <div class="muted" style="margin:12px 0 6px">Joueurs</div><div id="netList" class="nlist"></div>
+      <div class="nbtns" style="margin-top:8px"><button id="netAddAI" class="seg">+&nbsp;&nbsp;Ajouter une IA</button></div>
       <div class="nbtns" style="margin-top:10px"><button id="netStart" class="primary">Lancer la partie</button></div>
       <details class="nalt"><summary>Inviter par lien (sans serveur, en secours)</summary>
         <div class="nstep"><b>1. Invitation</b><textarea id="netOffer" readonly rows="3" placeholder="Touche « Nouvelle invitation »"></textarea>
@@ -231,8 +237,9 @@ main { flex:1; position:relative; min-height:0; }
       </details>
     </div>
     <div id="netGuest" hidden>
+      <div class="nstep"><b>Ton pseudo</b><div class="nbtns"><input id="netNameG" maxlength="20" placeholder="Ton pseudo" style="flex:1;min-width:0"></div></div>
       <div class="nstep"><b>Code du salon</b>
-        <div class="nbtns"><input id="roomCodeG" maxlength="20" style="flex:1;min-width:0"><input id="roomPassG" type="password" maxlength="30" placeholder="Mot de passe (si besoin)" style="flex:1;min-width:0"></div>
+        <div class="nbtns"><input id="roomCodeG" maxlength="20" placeholder="Code du salon" style="flex:1;min-width:0"><input id="roomPassG" type="password" maxlength="30" placeholder="Mot de passe (si besoin)" style="flex:1;min-width:0"></div>
         <div class="nbtns"><button id="roomJoin" class="primary" style="padding:7px 14px">Rejoindre</button></div></div>
       <details class="nalt"><summary>Rejoindre par lien (sans serveur, en secours)</summary>
         <div class="nstep"><b>1. Lien ou code de l'hôte</b><textarea id="netOfferIn" rows="3"></textarea>
@@ -249,7 +256,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.4.3";
+const APP_VERSION = "1.4.4";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -1435,7 +1442,7 @@ const NET = {
     if (m.type === "OFFER" && p.join) {                    // demande d'entrée dans le salon
       if (this.room.pass && p.ph !== passHash(this.room.pass, this.room.code)) return this.sig.send("ANSWER", m.src, {err: "pass"});
       if (A.g) return this.sig.send("ANSWER", m.src, {err: "started"});
-      const local = A.s.players.length, online = this.peers.filter(q => q.open).length;
+      const local = 1 + NETUI.ais.length, online = this.peers.filter(q => q.open).length;
       if (local + online >= 6) return this.sig.send("ANSWER", m.src, {err: "full"});
       const inv = await this.hostInvite(true);
       inv.peer.sigId = m.src;
@@ -1466,7 +1473,7 @@ const NET = {
         this.sig.send("ANSWER", m.src, {sdp: desc});
       }
     }, () => {
-      this.sig.send("OFFER", roomId(code), {join: 1, name: (A.s.players[0] || {}).name || "Invité", ph: pass ? passHash(pass, code) : "", v: APP_VERSION});
+      this.sig.send("OFFER", roomId(code), {join: 1, name: NETUI.pseudo() || "Invité", ph: pass ? passHash(pass, code) : "", v: APP_VERSION});
       setTimeout(() => fail("Salon introuvable. Vérifie le code (l'hôte doit l'avoir ouvert)."), 9000);
     }, err => fail(err === "coupé" ? "Connexion au serveur de salons perdue. Réessaie." : "Serveur de salons injoignable. Utilise le lien en secours."));
   },
@@ -1521,7 +1528,7 @@ const NET = {
     pc.ondatachannel = e => {
       const dc = this.dc = e.channel;
       dc.onopen = () => {
-        dc.send(JSON.stringify({t: "hello", name: (A.s.players[0] || {}).name || "Invité"}));
+        dc.send(JSON.stringify({t: "hello", name: NETUI.pseudo() || "Invité"}));
         NETUI.status("Connecté. En attente du lancement par l'hôte...");
         this.closeSig();                                 // plus besoin du serveur de rendez-vous
       };
@@ -1538,7 +1545,7 @@ const NET = {
     if (this.role !== "guest") return;
     this.leave();
     if (A.g) { A.g = null; A.dice = []; A.show("home"); }
-    alert("Connexion avec l'hôte perdue.");
+    A.info("Connexion avec l'hôte perdue.", "La partie en ligne est terminée.");
   },
   onGuestMsg(m) {
     if (m.t === "welcome") { this.myId = m.id; if (m.v !== APP_VERSION) NETUI.status("Attention : versions différentes (" + m.v + " / " + APP_VERSION + "). Mettez le jeu à jour."); }
@@ -1547,7 +1554,7 @@ const NET = {
     else if (m.t === "snd") { SND.play(m.k, m.s); if (A.isLocalTurn()) vibrate(m.k, m.s); }
     else if (m.t === "loop") SND.loop(m.k, m.v);
     else if (m.t === "win") A.showWin(m.name, m.target, m.list);
-    else if (m.t === "end") { this.leave(); A.g = null; A.dice = []; SND.stopAll(); A.show("home"); alert("L'hôte a arrêté la partie."); }
+    else if (m.t === "end") { this.leave(); A.g = null; A.dice = []; SND.stopAll(); A.show("home"); A.info("L'hôte a arrêté la partie."); }
   },
   // --- envoi
   sendTo(peer, o) { try { if (peer.dc.readyState === "open") peer.dc.send(JSON.stringify(o)); } catch (e) { /* coupé */ } },
@@ -1575,21 +1582,31 @@ function vibrate(kind, strength) {
 
 // ---------------------------------------------------------------- fenêtre « Jouer en ligne »
 const NETUI = {
-  inv: null,
+  inv: null, ais: [],
+  pseudo() { return (A.s.pseudo || "").trim().slice(0, 20); },
   open(mode) {
     $("netModal").hidden = false;
     $("roomCodeH").value = String(1000 + Math.floor(Math.random() * 9000));
-    $("roomCodeG").value = A.s.lastRoom || "";
+    $("roomCodeG").value = "";
+    $("netNameH").value = $("netNameG").value = A.s.pseudo || "";
     $("netHost").hidden = mode !== "host"; $("netGuest").hidden = mode !== "guest";
     $("netTitle").textContent = mode === "host" ? "Créer une partie en ligne" : "Rejoindre une partie";
     if (mode === "host") { if (NET.role !== "host") { NET.leave(); NET.role = "host"; } this.render(); this.status(NET.sig ? "Salon ouvert." : ""); }
     else { $("netAnsStep").hidden = true; this.status(""); }
   },
-  status(t) { $("netStatus").textContent = t; },
+  status(t) {
+    $("netStatus").textContent = t;
+    $("netStatus").classList.toggle("err", /introuvable|incorrect|déjà|injoignable|perdue|complet|Refusé|impossible|invalide|Erreur|Attention|Mets un code|Tape le code|Crée d'abord|pseudo/.test(t));
+  },
   render() {
     if (NET.role !== "host") return;
     const open = NET.peers.filter(p => p.open);
-    $("netList").innerHTML = open.length ? open.map(p => `<div>${esc(p.name)}</div>`).join("") : `<div class="muted" style="font-weight:500">Personne pour l'instant</div>`;
+    const me = `<div class="nrow"><span>${esc(this.pseudo() || "Hôte")} (toi)</span></div>`;
+    const ai = this.ais.map((nm, i) => `<div class="nrow"><span>${esc(nm)}</span><button class="seg x" data-ai="${i}">×</button></div>`).join("");
+    const gs = open.map(p => `<div class="nrow"><span>${esc(p.name)}</span></div>`).join("");
+    $("netList").innerHTML = me + ai + gs + (open.length ? "" : `<div class="muted" style="font-weight:500">En attente d'un joueur...</div>`);
+    $("netList").querySelectorAll("[data-ai]").forEach(b => b.onclick = () => { this.ais.splice(+b.dataset.ai, 1); this.render(); });
+    $("netAddAI").disabled = 1 + this.ais.length + open.length >= 6 || !!A.g;
     $("netStart").disabled = !open.length || !!A.g;
   },
   link(code) {                                     // fichier ouvert depuis le disque : pas d'adresse partageable, juste le code
@@ -1627,7 +1644,12 @@ const NETUI = {
       catch (e) { this.status("Code réponse invalide."); }
     };
     $("netStart").onclick = () => { NET.closeSig(); $("netModal").hidden = true; A.startGame(true); };
+    const savePseudo = el => { A.s.pseudo = el.value.trim().slice(0, 20); A.save(); this.render(); };
+    $("netNameH").oninput = () => savePseudo($("netNameH"));
+    $("netNameG").oninput = () => savePseudo($("netNameG"));
+    $("netAddAI").onclick = () => { this.ais.push(this.ais.length ? "IA " + (this.ais.length + 1) : "IA"); this.render(); };
     $("roomOpen").onclick = () => {
+      if (!this.pseudo()) return this.status("Mets ton pseudo.");
       const code = $("roomCodeH").value.trim();
       if (!roomId(code).slice(ROOM_PREFIX.length)) return this.status("Mets un code (lettres ou chiffres).");
       A.s.roomCode = code; A.save();
@@ -1636,6 +1658,7 @@ const NETUI = {
     };
     $("roomJoin").onclick = () => {
       const code = $("roomCodeG").value.trim();
+      if (!this.pseudo()) return this.status("Mets ton pseudo.");
       if (!roomId(code).slice(ROOM_PREFIX.length)) return this.status("Tape le code du salon.");
       A.s.lastRoom = code; A.save();
       NET.joinRoom(code, $("roomPassG").value);
@@ -1816,8 +1839,10 @@ const A = {
   },
   bg() { return this.s.theme === "Clair" ? [0.957, 0.957, 0.961] : [0.039, 0.039, 0.039]; },
 
-  ask(txt, sub, yes, no) {                                  // petite confirmation
+  info(txt, sub) { this.ask(txt, sub, () => {}, null, true); },   // message simple avec OK
+  ask(txt, sub, yes, no, single) {                          // petite confirmation
     $("askTxt").textContent = txt; $("askSub").textContent = sub || ""; $("askModal").hidden = false;
+    $("askNo").hidden = !!single; $("askYes").textContent = single ? "OK" : "Oui";
     $("askYes").onclick = () => { $("askModal").hidden = true; yes(); };
     $("askNo").onclick = () => { $("askModal").hidden = true; if (no) no(); };
   },
@@ -1940,7 +1965,9 @@ const A = {
     s.target = num($("iTarget").value, 10000, 1); s.maxRolls = num($("iRolls").value, 0, 0);
     let pl = s.players.map((p, i) => ({name: p.name.trim() || (p.ia ? "IA" : "Joueur " + (i + 1)), ia: p.ia, score: 0, owner: p.ia ? "ai" : "host"}));
     online = online && NET.role === "host";
-    if (online) pl = pl.concat(NET.peers.filter(p => p.open).map(p => ({name: p.name, ia: false, score: 0, owner: p.id})));
+    if (online) pl = [{name: NETUI.pseudo() || "Hôte", ia: false, score: 0, owner: "host"}]          // en ligne : pas les joueurs de l'accueil
+      .concat(NETUI.ais.map(nm => ({name: nm, ia: true, score: 0, owner: "ai"})))
+      .concat(NET.peers.filter(p => p.open).map(p => ({name: p.name, ia: false, score: 0, owner: p.id})));
     pl = pl.slice(0, 6);
     if (!online && NET.role === "host") NET.leave();
     this.save();
@@ -2269,8 +2296,8 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", 
 window.addEventListener("DOMContentLoaded", () => A.init());
 // installation comme une appli (page servie en https ou depuis localhost)
 let installEvt = null;
-const INSTALLED = () => matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches
-  || navigator.standalone === true;
+const INSTALLED = () => ["standalone", "fullscreen", "minimal-ui", "window-controls-overlay"].some(m => matchMedia(`(display-mode: ${m})`).matches)
+  || navigator.standalone === true || new URLSearchParams(location.search).get("o") === "paysage";   // o=paysage : fenêtre du lanceur .exe
 addEventListener("beforeinstallprompt", e => {
   e.preventDefault(); installEvt = e;
   if (INSTALLED()) return;                              // déjà dans l'appli installée : pas de section Installer
