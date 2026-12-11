@@ -42,6 +42,16 @@ main { flex:1; position:relative; min-height:0; }
 .row.col { flex-direction:column; align-items:stretch; gap:8px; }
 .row.col .segbox, .row .cbtns { display:flex; gap:8px; } .row.col .segbox { gap:2px; }
 .row.col .segbox button, .row .cbtns button { flex:1; }
+.row.tri { align-items:flex-start; gap:12px; }
+.tri .cell { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+.row .tri input, .row.tri input[type=number] { width:100%; }
+.tri .segbox { align-self:flex-start; }
+.landscape .row { padding:9px 16px; } .landscape .prows { padding:10px 16px; }
+.landscape .sectionTitle { margin:10px 4px 5px; } .landscape .btns { margin-top:9px; }
+.landscape .row.col { flex-direction:row; align-items:center; gap:12px; }
+.landscape .row.col .segbox, .landscape .row .cbtns { flex:none; }
+.landscape .row.col .segbox button { flex:none; min-width:78px; }
+.landscape .row .cbtns button { flex:none; min-width:96px; }
 .row b.one { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .row .t { flex:1; } .row b { font-size:14px; display:block; } .row .muted { font-size:12px; }
 .segbox { display:inline-flex; background:var(--seg); border-radius:8px; padding:3px; gap:2px; flex:none; }
@@ -156,9 +166,10 @@ main { flex:1; position:relative; min-height:0; }
           <div class="prows"><b style="font-size:14px">Joueurs</b><div class="muted" style="font-size:12px">Choisis Joueur ou IA pour chacun (6 maximum).</div>
             <div id="plist"></div><button id="addP" class="seg">+&nbsp;&nbsp;Ajouter un joueur</button></div>
           <div class="row col"><div class="t"><b>Difficulté de l'IA</b><div class="muted">Plus le niveau monte, mieux l'IA choisit ses dés et le moment de s'arrêter.</div></div><div id="sIA"></div></div>
-          <div class="row"><div class="t"><b>Nombre de dés</b></div><div id="sDice"></div></div>
-          <div class="row"><div class="t"><b>Score à atteindre</b><div class="muted">Il faut tomber pile dessus.</div></div><input id="iTarget" type="number" min="1"></div>
-          <div class="row"><div class="t"><b>Lancers max par tour</b><div class="muted">0 = illimité.</div></div><input id="iRolls" type="number" min="0"></div>
+          <div class="row tri">
+            <div class="cell"><b>Dés</b><div id="sDice"></div></div>
+            <div class="cell"><b>Score visé</b><input id="iTarget" type="number" min="1"><div class="muted">Pile dessus.</div></div>
+            <div class="cell"><b>Lancers/tour</b><input id="iRolls" type="number" min="0"><div class="muted">0 = illimité.</div></div></div>
         </div>
         <div class="btns"><button id="bPlay" class="primary">Jouer</button><button id="bResume" class="seg">Reprendre la partie</button></div>
         <div class="sectionTitle">JOUER EN LIGNE</div>
@@ -238,7 +249,7 @@ main { flex:1; position:relative; min-height:0; }
 </div>
 <script>
 "use strict";
-const APP_VERSION = "1.4.2";
+const APP_VERSION = "1.4.3";
 // =====================================================================================
 //  LINA 10 000 - version web (un seul fichier, aucune dépendance)
 // =====================================================================================
@@ -1567,7 +1578,7 @@ const NETUI = {
   inv: null,
   open(mode) {
     $("netModal").hidden = false;
-    $("roomCodeH").value = A.s.roomCode || String(1000 + Math.floor(Math.random() * 9000));
+    $("roomCodeH").value = String(1000 + Math.floor(Math.random() * 9000));
     $("roomCodeG").value = A.s.lastRoom || "";
     $("netHost").hidden = mode !== "host"; $("netGuest").hidden = mode !== "guest";
     $("netTitle").textContent = mode === "host" ? "Créer une partie en ligne" : "Rejoindre une partie";
